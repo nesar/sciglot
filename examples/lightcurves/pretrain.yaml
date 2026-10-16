@@ -1,0 +1,18 @@
+# scifm pretrain --config pretrain.yaml        (CPU: SCIFM_DEVICE=cpu)
+store: runs/store
+out: runs/fm
+model: {d_model: 128, n_layers: 4, n_heads: 4}
+masking:
+  presets: {lightcurve_only: 1.0, lc_color: 1.0, lc_brightness: 0.3}
+  preset_prob: 0.5
+  modality_dropout: 0.3
+  token_mask: [0.15, 0.6]
+train: {steps: 1500, batch: 128, lr: 1.0e-3, weight_decay: 0.05, warmup: 100, eval_every: 500, log_every: 100, seed: 0}
+eval:
+  presets: [lightcurve_only, lc_color]
+  limit: 2000
+  targets:
+    - {modality: cls, feature: var_class, metric: acc}
+    - {modality: props, feature: period, metric: [mae, rel]}
+    - {modality: props, feature: amplitude, metric: [mae, rel]}
+    - {modality: color, metric: rmse}

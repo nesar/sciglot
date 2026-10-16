@@ -1,0 +1,32 @@
+object: jet
+derive:
+  prongs: {from: jet_class, bins: [0.5, 1.5], labels: [one hard prong, two hard prongs, three hard prongs]}
+tasks:
+  - name: jet_class
+    questions: ["What kind of jet is this?", "Which particle initiated this {object}?", "Classify this {object}."]
+    answer: "This is a {jet_class} jet."
+    labels: {jet_class: {0: QCD, 1: W boson, 2: top quark}}
+  - name: mass
+    questions: ["What is the mass of this {object}?", "Estimate the invariant mass of this {object}."]
+    answer: "The jet mass is {mass:.1f} GeV."
+    metrics: {mass: [mae, rel]}
+    rewards: {mass: {kind: rel_1pz, scale: 0.1}}          # ~10% relative tolerance
+  - name: prongs
+    questions: ["How many hard prongs does this {object} have?"]
+    answer: "It has {prongs}."
+  - name: boost                                          # conditional variants: the variant itself is scored
+    questions: ["How boosted is this {object}?"]
+    answer:
+      - {when: "pt > 600", text: "This is a highly boosted {object} with pT = {pt:.0f} GeV."}
+      - {text: "This is a moderately boosted {object} with pT = {pt:.0f} GeV."}
+    metrics: {pt: [mae, rel]}
+    rewards: {pt: {kind: abs, scale: 40.0}}
+  - name: pileup
+    questions: ["What was the pileup level for this {object}?"]
+    answer: "The pileup level is {pileup_bin}."
+    labels: {pileup_bin: {0: low, 1: medium, 2: high, 3: very high}}
+  - name: substructure
+    questions: ["What are the N-subjettiness ratios of this {object}?"]
+    answer: "The N-subjettiness ratios are tau21 = {tau21:.2f} and tau32 = {tau32:.2f}."
+    rewards: {tau21: {scale: 0.05}, tau32: {scale: 0.05}}
+caption: [jet_class, mass, boost]

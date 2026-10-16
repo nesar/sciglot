@@ -88,7 +88,8 @@ def main(argv=None):
         store = ArrayStore(a.store)
         m, _ = FoundationModel.load(a.ckpt, map_location=dev); m.to(dev)
         tg = yaml.safe_load(open(a.targets))
-        print(json.dumps(evaluate(m, store, a.split, [a.preset], tg.get("targets", tg), limit=a.limit), indent=1))
+        targets = tg if isinstance(tg, list) else (tg.get("targets") or (tg.get("eval") or {}).get("targets") or [])
+        print(json.dumps(evaluate(m, store, a.split, [a.preset], targets, limit=a.limit), indent=1))
     elif a.cmd in ("eval-vlm", "ask"):
         from .train.dist import pick_device
         from .vlm.data import QAData

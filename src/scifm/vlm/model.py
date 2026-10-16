@@ -150,7 +150,7 @@ class VLM(nn.Module):
         self.tok = AutoTokenizer.from_pretrained(lc.get("tokenizer_id", lc["model_id"]), local_files_only=lfo)
         if self.tok.pad_token is None:
             self.tok.pad_token = self.tok.eos_token
-        self.llm = AutoModelForCausalLM.from_pretrained(lc["model_id"], torch_dtype=dtype, local_files_only=lfo)
+        self.llm = AutoModelForCausalLM.from_pretrained(lc["model_id"], dtype=dtype, local_files_only=lfo)
         self.llm.requires_grad_(False)
         d = self.llm.get_input_embeddings().weight.shape[1]
         self.lanes = nn.ModuleDict({l["name"]: LANES[l["kind"]](l) for l in cfg["lanes"]})

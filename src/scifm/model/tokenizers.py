@@ -162,6 +162,9 @@ class CategoricalTokenizer(Tokenizer):
     def unpatchify(self, pred):
         return torch.stack([p.argmax(-1) for p in pred], 1)
 
+    def unpatchify_values(self, vals):
+        return vals[..., 0]
+
     def probs(self, pred):
         return [p.float().softmax(-1) for p in pred]
 

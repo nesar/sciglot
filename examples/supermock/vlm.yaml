@@ -1,0 +1,18 @@
+store: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/data/scifm/supermock_store
+tasks: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/packages/scifm/examples/supermock/tasks.yaml
+out: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/checkpoints/scifm/supermock_vlm_align
+llm: {model_id: allenai/OLMo-1B-0724-hf, dtype: bfloat16, local_files_only: true}
+lanes:
+  - {name: galaxy, kind: fm, fm_ckpt: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/checkpoints/scifm/supermock_fm/ckpt_best.pt, projector: mlp, hidden_mult: 2}
+  - {name: image, kind: vision, modality: stamp, model_id: google/siglip2-base-patch16-224, transform: supermock_lupton,
+     projector: mlp, hidden_mult: 1}
+lora: {r: 16, alpha: 32, dropout: 0.05}
+regimes:
+  - {name: obs,       show: observation,        tasks: [redshift, mstar, sfr, central, halo, formation], weight: 0.4}
+  - {name: obs_z,     show: observation_spec_z, tasks: [mstar, sfr, central, halo, formation], weight: 0.15}
+  - {name: image,     show: image_only,         tasks: all, exclude: [halo, formation], weight: 0.2}
+  - {name: obs_image, show: observation_image,  tasks: all, weight: 0.15}
+  - {name: full,      show: all,                tasks: [describe], weight: 0.1}
+describe_questions: ["Describe this galaxy.", "Summarise the physical properties of this galaxy.", "What can you tell me about this galaxy?"]
+train: {stage: align, steps: 3000, batch: 16, lr: 1.0e-3, warmup: 100, save_every: 1000}
+eval: {regime: [obs, image, obs_image], n_rows: 200, max_new_tokens: 64}

@@ -1,0 +1,21 @@
+# Boosted-jet tagging: one record per jet.
+name: hep_jets
+object: jet
+modalities:
+  # up to 64 pT-ordered constituents, NaN-padded; features relative to the pT-weighted jet axis
+  parts:
+    type: set
+    max_items: 64
+    features: [log_pt, d_eta, d_phi, log_e]
+    ordered: true                       # stored pT order is the token position
+    anchor_features: [d_eta, d_phi]     # a masked particle keeps its position, the model must infer its momentum
+  # jet-level kinematics + substructure (all computable from the constituents)
+  jet:      {type: scalars, names: [pt, eta, mass, n_constituents, tau21, tau32]}
+  # event-level metadata (shared by both jets of an event)
+  event:    {type: categorical, names: [pileup_bin], classes: [4]}
+  # truth label: never shown to the model, always reconstructed
+  label:    {type: categorical, names: [jet_class], classes: [3], role: target}
+presets:
+  constituents_only: {parts: all}
+  with_kinematics:   {parts: all, jet: [pt, eta]}
+  with_pileup:       {parts: all, event: all}

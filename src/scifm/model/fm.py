@@ -87,7 +87,8 @@ class FoundationModel(nn.Module):
             toks.append(t.finish(e))
             patches[k], masks[k] = (vals, valid), h
         x = self.norm(self.encoder(torch.cat(toks, 1)))
-        preds = {k: self.tok[k].head(x[:, a:b]) for k, (a, b) in self.slices.items()}
+        preds = {k: self.tok[k].head(x[:, a:b]) for k, (a, b) in self.slices.items()
+                 if self.schema.modalities[k].role != "input"}          # input-only modalities have no target
         return x, preds, patches, masks
 
     def loss(self, preds, patches, masks):
@@ -128,9 +129,27 @@ class FoundationModel(nn.Module):
                         hide[k][sel] = True
                     elif show[k] == "all":
                         hide[k][sel] = False
-                    else:
+                    elif self.schema.modalities[k].names:          # scalars / categorical: one token per feature
                         hide[k][sel] = self._feature_hide_mask(k, show[k], device)[None].expand(int(sel.sum()), -1)
+                    else:                                          # set features: blank them in the batch (see blank_features)
+                        hide[k][sel] = False
+                        feats = self.schema.modalities[k].features
+                        fm = torch.tensor([f not in show[k] for f in feats], device=device)
+                        cur = hide.setdefault("_features", {}).setdefault(k, torch.zeros(B, len(feats), dtype=torch.bool, device=device))
+                        cur[sel] = fm
         return hide
+
+    @staticmethod
+    def blank_features(batch: dict, hide: dict) -> dict:
+        """Apply per-sample feature blanking from sample_hide (set modalities shown with a feature subset)."""
+        feats = hide.pop("_features", None) if isinstance(hide, dict) else None
+        if not feats:
+            return batch
+        out = dict(batch)
+        for k, fm in feats.items():
+            x = out[k]
+            out[k] = torch.where(fm[:, None, :], torch.full_like(x, float("nan")), x)
+        return out
 
     def _feature_hide_mask(self, k, feats, device):
         """Token mask hiding every feature except `feats` (scalars / categorical: one token per feature)."""
@@ -157,12 +176,17 @@ class FoundationModel(nn.Module):
         """Reconstruct every modality (normalised units; categorical -> class index) given what `preset` shows."""
         B = next(v.shape[0] for v in batch.values())
         dev = next(v.device for v in batch.values())
-        _, preds, _, _ = self.forward(batch, self.preset_hide(B, dev, preset))
+        _, preds, patches, masks = self.forward(batch, self.preset_hide(B, dev, preset))
         out = {}
-        for k in self.mods:
+        for k, p in preds.items():
             t = self.tok[k]
-            out[k] = t.unpatchify(preds[k]) if self.schema.modalities[k].type == "categorical" \
-                else t.unpatchify(preds[k].float())
+            vals, valid = patches[k]
+            shown = (~masks[k])[..., None] & valid                  # observed, visible entries pass through
+            if self.schema.modalities[k].type == "categorical":
+                cls = torch.stack([q.argmax(-1) for q in p], 1)[..., None]
+                out[k] = t.unpatchify_values(torch.where(shown, vals, cls))
+            else:
+                out[k] = t.unpatchify(torch.where(shown, vals.float(), p.float()))
         return out
 
     @torch.no_grad()

@@ -1,0 +1,49 @@
+object: galaxy
+derive:
+  state: {from: log_ssfr, bins: [-11.0, -10.0], labels: [quenched, transitioning, star-forming]}
+  kind:  {from: bt, bins: [0.3, 0.6], labels: [disk-dominated, intermediate, bulge-dominated]}
+  colour: {from: g_r, bins: [0.55, 0.8], labels: [blue, green-valley, red]}
+tasks:
+  - name: redshift
+    questions: ["What is the redshift of this galaxy?", "Estimate the redshift of this galaxy.", "How far away is this galaxy, as a redshift?"]
+    answer: "The redshift is z = {redshift:.3f}."
+    metrics: {redshift: [nmad_1pz, outlier_1pz]}
+    rewards: {redshift: {kind: rel_1pz, scale: 0.02}}
+  - name: mstar
+    questions: ["What is the stellar mass of this galaxy?", "Estimate this galaxy's stellar mass."]
+    answer: "The stellar mass is log10(M*/Msun) = {log_mstar_zobs:.2f}."
+    rewards: {log_mstar_zobs: {scale: 0.1}}
+  - name: sfr
+    questions: ["Is this galaxy star-forming or quenched? Give its SFR and sSFR.", "Describe this galaxy's current star formation."]
+    answer: "It is {state}: log10(SFR/(Msun/yr)) = {log_sfr:.2f}, log10(sSFR/yr^-1) = {log_ssfr:.2f}."
+    rewards: {log_sfr: {scale: 0.2}, log_ssfr: {scale: 0.2}}
+  - name: central
+    questions: ["Is this a central or a satellite galaxy?", "What is this galaxy's role in its dark-matter halo?"]
+    answer:
+      - {when: "central > 0.5", text: "It is a central galaxy."}
+      - {text: "It is a satellite galaxy in a host halo of log10(M_host/Msun) = {log_mhost:.2f}, which fell in {infall_lookback:.1f} Gyr before observation."}
+  - name: halo
+    questions: ["What is the mass of this galaxy's dark-matter halo?"]
+    answer: "Its halo mass is log10(M_halo/Msun) = {log_mhalo_now:.2f}."
+    rewards: {log_mhalo_now: {scale: 0.2}}
+  - name: formation
+    questions: ["When did this galaxy form its stars?", "Describe this galaxy's star-formation history."]
+    answer: "Half of its stars formed {lookback_t50:.1f} Gyr before observation; its star formation peaked {lookback_peak:.1f} Gyr before observation and has since changed by {sfr_change_dex:+.2f} dex."
+    rewards: {lookback_t50: {scale: 1.0}, lookback_peak: {scale: 1.0}, sfr_change_dex: {scale: 0.3}}
+  - name: morphology
+    questions: ["What kind of galaxy is this morphologically?", "Is this galaxy bulge- or disk-dominated?"]
+    answer: "It is {kind} with bulge-to-total ratio B/T = {bt:.2f}."
+    rewards: {bt: {scale: 0.1}}
+  - name: size
+    questions: ["How large is this galaxy?", "What is the half-light radius of this galaxy?"]
+    answer: "Its half-light radius is {re_arcsec:.2f} arcsec ({re_kpc:.1f} kpc)."
+    rewards: {re_arcsec: {scale: 0.2}, re_kpc: {scale: 1.0}}
+  - name: shape
+    questions: ["How elongated does this galaxy appear?"]
+    answer: "Its projected axis ratio is b/a = {q:.2f}."
+    rewards: {q: {scale: 0.05}}
+  - name: colour
+    questions: ["What colour is this galaxy?"]
+    answer: "It is {colour}: g-r = {g_r:.2f}, r-i = {r_i:.2f}, i = {mag_i:.2f} mag."
+    rewards: {g_r: {scale: 0.05}, r_i: {scale: 0.05}, mag_i: {scale: 0.2}}
+caption: [redshift, mstar, sfr, central, morphology, size, colour]

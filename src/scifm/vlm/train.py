@@ -77,7 +77,7 @@ def run(cfg: dict) -> dict:
         torch.nn.utils.clip_grad_norm_(params, 1.0)
         opt.step(); sched.step()
         if info.main and (step % tc["log_every"] == 0 or step == 1):
-            rec = {"step": step, "loss": float(loss), "lr": sched.get_last_lr()[0], "elapsed_s": round(time.time() - t0, 1)}
+            rec = {"step": step, "loss": loss.item(), "lr": sched.get_last_lr()[0], "elapsed_s": round(time.time() - t0, 1)}
             print(json.dumps(rec), flush=True); log.write(json.dumps(rec) + "\n"); log.flush()
         if info.main and (step % tc["save_every"] == 0 or step == tc["steps"]):
             model.save(out / ("final" if step == tc["steps"] else f"step_{step}"), {"stage": tc["stage"], "step": step})

@@ -90,3 +90,14 @@ def test_tasks_yaml_roundtrip(tmp_path):
     p.write_text(yaml.safe_dump(TASKS))
     ts = TaskSet(yaml.safe_load(p.read_text()))
     assert set(ts.tasks) == {"amp", "kind", "size", "heavy"}
+
+
+def test_predict_passes_shown_features_through(toy_store):
+    s = toy_store
+    m = FoundationModel(s.schema, FMConfig(d_model=32, n_layers=1, n_heads=4))
+    b = apply_preset(batch_from_store(s, np.arange(6), m.mods), s.schema, "obs_mass")
+    out = m.predict(b, "obs_mass")
+    assert torch.allclose(out["props"][:, 2], b["props"][:, 2])        # shown feature: returned as observed
+    assert torch.isfinite(out["props"][:, 0]).all()                     # hidden feature: predicted
+    cur = b["curve"]; ok = torch.isfinite(cur)
+    assert torch.allclose(out["curve"][ok], cur[ok])

@@ -1,0 +1,17 @@
+# scifm ingest --adapter files --config ingest.yaml      (run from this directory; paths are relative to CWD)
+adapter: files
+schema: schema.yaml
+out: runs/store
+chunk_rows: 10000
+source: synthetic boosted jets (make_jets.py)
+sources:
+  parts: {path: data/constituents.npy}
+  jet:   {path: data/jets.parquet, columns: [pt, eta, mass, n_constituents, tau21, tau32]}
+  event: {path: data/jets.parquet, columns: [pileup_bin], dtype: int}
+  label: {path: data/jets.parquet, columns: [jet_class], dtype: int}
+ids: {path: data/jets.parquet, columns: [jet_id]}
+split:
+  kind: group                          # both jets of an event land in the same split
+  column: {path: data/jets.parquet, columns: [event_id]}
+  fractions: [0.8, 0.1, 0.1]
+  seed: 0

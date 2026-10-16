@@ -1,0 +1,13 @@
+# Two-band light curves on a fixed grid: one record per source.
+name: lightcurves
+object: source
+modalities:
+  lc:     {type: sequence, length: 200, patch: 10, grid: {name: time_days, start: 0.0, step: 0.5}}   # r-band dmag
+  color:  {type: sequence, length: 200, patch: 10, grid: {name: time_days, start: 0.0, step: 0.5}}   # g - r
+  props:  {type: scalars, names: [period, amplitude, mean_mag, log_snr]}
+  cls:    {type: categorical, names: [var_class], classes: [4]}          # role both: shown or inferred
+  extra:  {type: scalars, names: [snr, noise], role: aux}                # facts for text only, never shown
+presets:
+  lightcurve_only: {lc: all}
+  lc_color:        {lc: all, color: all}
+  lc_brightness:   {lc: all, props: [mean_mag]}

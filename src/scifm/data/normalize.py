@@ -16,12 +16,15 @@ import numpy as np
 import torch
 
 MAX_FIT_ROWS = 200_000
+MAX_FIT_VALUES = 50_000_000          # cap per modality, so large records (images, big sets) fit quickly
 
 
 def _sample_train(store, name):
     ids = store.ids_of("train")
-    if len(ids) > MAX_FIT_ROWS:
-        ids = np.sort(np.random.default_rng(0).choice(ids, MAX_FIT_ROWS, replace=False))
+    per = int(np.prod(store.schema.modalities[name].feature_shape()))
+    cap = max(1000, min(MAX_FIT_ROWS, MAX_FIT_VALUES // max(per, 1)))
+    if len(ids) > cap:
+        ids = np.sort(np.random.default_rng(0).choice(ids, cap, replace=False))
     return store.take(name, ids).astype(np.float64)
 
 

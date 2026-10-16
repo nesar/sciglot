@@ -88,7 +88,7 @@ def run(cfg: dict) -> dict:
             rec = {"step": step, "reward": float(np.mean(rewards)), "reward_std_group": float(R.std(1).mean()),
                    "format": float(np.mean([p.get("format", 0) for p in parts])),
                    "accuracy": float(np.mean([p.get("accuracy", 0) for p in parts])),
-                   "kl": float(kl.mean()), "loss": float(loss), "elapsed_s": round(time.time() - t0, 1),
+                   "kl": float(kl.mean()), "loss": loss.item(), "elapsed_s": round(time.time() - t0, 1),
                    "example": comps[0][:120]}
             print(json.dumps(rec), flush=True); log.write(json.dumps(rec) + "\n"); log.flush()
         if info.main and (step % g["save_every"] == 0 or step == g["steps"]):

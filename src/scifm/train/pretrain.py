@@ -58,7 +58,9 @@ def run(cfg: dict) -> dict:
     if info.main:
         print(f"[scifm] FM {sum(p.numel() for p in model.parameters())/1e6:.1f}M params, {model.n_tokens} tokens, "
               f"modalities={model.mods}, world={info.world}, device={dev}, train rows={n_train:,}", flush=True)
-    net = torch.nn.parallel.DistributedDataParallel(model) if info.world > 1 else model
+    # find_unused_parameters: masking can leave e.g. a modality's mask vector or an input-only modality's
+    # parameters out of a given step's graph
+    net = torch.nn.parallel.DistributedDataParallel(model, find_unused_parameters=True) if info.world > 1 else model
     opt = torch.optim.AdamW(model.parameters(), lr=tc["lr"], weight_decay=tc["weight_decay"], betas=(0.9, 0.95))
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / tc["warmup"])
                                               * 0.5 * (1 + math.cos(math.pi * min(1.0, s / tc["steps"]))))
@@ -73,6 +75,7 @@ def run(cfg: dict) -> dict:
         g = torch.Generator(device=dev); g.manual_seed(123)
         with torch.no_grad(), D.autocast(dev):
             hide = model.sample_hide(len(rows), dev, mcfg, g)
+            b = model.blank_features(b, hide)
             _, preds, patches, masks = model(b, hide)
             return float(model.loss(preds, patches, masks)[0])
 
@@ -81,6 +84,7 @@ def run(cfg: dict) -> dict:
         idx = torch.randint(0, n_train, (tc["batch"],), device=dev, generator=gen)
         batch = get(idx)
         hide = model.sample_hide(tc["batch"], dev, mcfg, gen)
+        batch = model.blank_features(batch, hide)
         with D.autocast(dev):
             _, preds, patches, masks = net(batch, hide)
         loss, parts = model.loss(preds, patches, masks)
@@ -89,7 +93,7 @@ def run(cfg: dict) -> dict:
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step(); sched.step()
         if info.main and (step % tc["log_every"] == 0 or step == 1):
-            rec = {"step": step, "loss": float(loss), "lr": sched.get_last_lr()[0], "elapsed_s": round(time.time() - t0, 1),
+            rec = {"step": step, "loss": loss.item(), "lr": sched.get_last_lr()[0], "elapsed_s": round(time.time() - t0, 1),
                    **{f"l_{k}": float(v) for k, v in parts.items()}}
             print(json.dumps(rec), flush=True); log.write(json.dumps(rec) + "\n"); log.flush()
         if info.main and (step % tc["eval_every"] == 0 or step == tc["steps"]):

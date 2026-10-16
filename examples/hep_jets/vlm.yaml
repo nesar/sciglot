@@ -1,0 +1,21 @@
+# Jet "science-language model": frozen jet FM -> resampler -> Qwen3-0.6B (CPU smoke settings).
+#   scifm train-vlm --config vlm.yaml                                   (align: projector + lane markers)
+#   scifm eval-vlm  --config vlm.yaml --ckpt runs/vlm_align/final --regime constituents --n-rows 4
+#   scifm grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_align/final
+# Needs HF_HOME pointing at a cache holding Qwen/Qwen3-0.6B (fm_env.sh sets HF_HOME=$FM/hf).
+store: runs/store
+tasks: tasks.yaml
+out: runs/vlm_align
+llm: {model_id: Qwen/Qwen3-0.6B, dtype: float32, local_files_only: true}
+lanes:
+  # 72 FM tokens (64 constituents + 8) -> 16 resampled LM tokens
+  - {name: jet, kind: fm, fm_ckpt: runs/fm/ckpt_best.pt, projector: resampler, n_queries: 16, n_layers: 2, n_heads: 4}
+lora: {r: 8, alpha: 16, dropout: 0.0}            # used by sft / grpo / eval-vlm only
+regimes:
+  - {name: constituents, show: constituents_only, tasks: all, weight: 0.6}
+  - {name: kinematics,   show: with_kinematics,   tasks: all, exclude: [boost], weight: 0.3}
+  - {name: full,         show: all,               tasks: [describe], weight: 0.1}
+train: {stage: align, steps: 200, batch: 4, lr: 1.0e-3, warmup: 5, save_every: 200, log_every: 20, seed: 0}
+eval: {regime: constituents, n_rows: 3, max_new_tokens: 24}
+grpo: {group: 2, prompts: 2, steps: 2, max_new_tokens: 24, temperature: 0.8, beta: 0.04,
+       rewards: {format: 0.2, accuracy: 0.8}, lr: 5.0e-6, save_every: 2, log_every: 1}

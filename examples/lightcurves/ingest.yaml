@@ -1,0 +1,16 @@
+# scifm ingest --adapter files --config ingest.yaml      (run from this directory; paths are relative to CWD)
+adapter: files
+schema: schema.yaml
+out: runs/store
+chunk_rows: 10000
+source: synthetic two-band light curves (make_lightcurves.py)
+sources:
+  lc:    {path: data/dmag.npy}
+  color: {path: data/color.npy}
+  props: {path: data/catalog.parquet, columns: [period, amplitude, mean_mag, log_snr]}
+  cls:   {path: data/catalog.parquet, columns: [var_class], dtype: int}
+  extra: {path: data/catalog.parquet, columns: [snr, noise]}
+ids: {path: data/catalog.parquet, columns: [source_id]}
+# NB: the random split draws default_rng(seed).random(n); do not reuse the generator's seed (it would correlate
+# the split with the first random draw of the generator, here the class).
+split: {kind: random, fractions: [0.8, 0.1, 0.1], seed: 2024}

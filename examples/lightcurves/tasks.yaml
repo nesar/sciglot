@@ -1,0 +1,37 @@
+object: source
+derive:
+  amp_level: {from: amplitude, bins: [0.1, 0.5], labels: [low, moderate, high]}
+tasks:
+  - name: var_class
+    questions: ["What kind of variable is this {object}?", "Classify this light curve."]
+    answer: "This source is a {var_class}."
+    labels: {var_class: {0: constant star, 1: pulsating variable, 2: eclipsing binary, 3: flaring transient}}
+  - name: period
+    questions: ["What is the period of this {object}?"]
+    answer: "The period is {period:.2f} days."
+    metrics: {period: [mae, rel]}
+    rewards: {period: {kind: rel_1pz, scale: 0.05}}
+  - name: amplitude
+    questions: ["What is the variability amplitude of this {object}?"]
+    answer: "The peak-to-peak amplitude is {amplitude:.2f} mag."
+    rewards: {amplitude: {scale: 0.1}}
+  - name: amp_level                                    # categorical derived with bins
+    questions: ["Is the variability of this {object} weak or strong?"]
+    answer: "The variability amplitude is {amp_level}."
+  - name: variability                                  # conditional variants
+    questions: ["Is this {object} periodic?"]
+    answer:
+      - {when: "var_class == 0", text: "This source shows no significant variability."}
+      - {when: "period is not None", text: "This source is periodic with a period of {period:.1f} days."}
+      - {text: "This source varies but is not periodic."}
+    rewards: {period: {kind: rel_1pz, scale: 0.05}}
+  - name: brightness
+    questions: ["How bright is this {object}?"]
+    answer: "The mean magnitude is {mean_mag:.2f}."
+    rewards: {mean_mag: {scale: 0.3}}
+  - name: snr                                          # from an aux modality: the FM never sees it
+    questions: ["What is the signal-to-noise ratio of the variability?"]
+    answer: "The signal-to-noise ratio of the variability is about {snr:.0f}."
+    metrics: {snr: [mae, rel]}
+    rewards: {snr: {kind: rel_1pz, scale: 0.2}}
+caption: [var_class, variability, amp_level]

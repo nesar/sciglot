@@ -1,0 +1,43 @@
+# Design notes
+
+## Principles
+* **Schema first.** A dataset is a set of typed modalities; the model, data loading, masking, evaluation and text all
+  derive from the schema. Nothing in the core knows about galaxies, jets or stars.
+* **Missing is explicit.** NaN (float) / -1 (categorical) everywhere. Tokens embed `[values, validity]`; tokens with
+  nothing observed are hidden; losses use only observed entries. Truncation, gaps, padding and "not shown" are the same
+  mechanism.
+* **Conditions are presets.** The questions you will ask at inference ("properties from photometry only") are named
+  presets, practised during pre-training (`masking.presets`) and used for evaluation and for VLM regimes.
+* **One template, four uses.** A task's answer template generates training text, parses generations, defines
+  metrics, and defines GRPO rewards — they cannot drift apart.
+* **Portable HPC.** Rank discovery for torchrun / PALS / PMI / OpenMPI / SLURM; device xpu > cuda > mps > cpu.
+  No site paths in code.
+
+## Foundation model
+Masked multimodal modelling (BERT/MAE-style, as in AION-1) with per-type tokenizers into one sequence:
+modality + position embeddings (positions omitted for unordered sets), a pre-norm transformer encoder, per-modality
+heads (MSE for continuous types, cross-entropy for categorical). Masking curriculum per example:
+preset (prob `preset_prob`, weighted) → hide everything not shown; else modality dropout + random token masking.
+`role: target` modalities are always hidden (pure inference targets); `role: input` are never losses.
+
+## Language bridge
+Mid-fusion: lane tokens (all FM hidden states, or a resampler's K queries for long token sets; or a vision
+tower's patch tokens) → projector → LM embedding space, framed by learned per-lane start/end vectors, followed by
+`Question: … Answer:`. A lane is omitted for samples that do not show it. Answers end with EOS so generation stops.
+Generation groups samples by length and never pads (left padding + fully-masked rows can produce NaN attention on
+some backends). LoRA is built in (nn.Linear and GPT-2-style Conv1D); only projectors, markers and LoRA are saved.
+
+## GRPO
+G samples per prompt, group-normalised advantages, per-token KL to the reference policy (k3 estimator), one on-policy
+update per batch. The reference is the starting checkpoint's trainable tensors swapped in, so no second LM copy is
+held. Policy and reference passes run in eval mode (no dropout), so KL = 0 at the start. Rewards: `format` +
+smooth `accuracy` (exponential in the error beyond the template's rounding precision; 1/0 for labels and variants);
+register more (interval scores for calibrated uncertainty, physical-consistency checks).
+
+## Known limitations / next steps
+* In-memory training data per rank (fast up to ~10⁷ records); the memory-mapped path works but is not prefetching.
+  A streaming, prefetching loader is the next piece for 10⁸+ records.
+* No observational-noise model in the core: add noise as an augmentation hook or in the adapter.
+* Single-LM-per-run; tensor/pipeline parallelism for large LMs is out of scope (use DDP + LoRA for ≤ 8B).
+* The vision lane uses HF `AutoModel` towers with simple resize + mean/std preprocessing.
+* Interval / uncertainty answers: supported by templates (`{z_lo:.3f}`–`{z_hi:.3f}`) but no interval reward ships yet.

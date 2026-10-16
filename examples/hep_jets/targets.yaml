@@ -1,0 +1,5 @@
+# for `scifm eval-fm --targets targets.yaml` (eval-fm reads a top-level `targets:` list, not pretrain.yaml's eval block)
+targets:
+  - {modality: label, feature: jet_class, metric: acc}
+  - {modality: jet, feature: mass, metric: [mae, rel]}
+  - {modality: event, feature: pileup_bin, metric: acc}

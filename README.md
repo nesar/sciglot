@@ -1,0 +1,90 @@
+# scifm — multimodal scientific foundation models and science-language models
+
+`scifm` turns any dataset of per-object multimodal records — simulations, observations, collider events, lab
+measurements — into
+
+1. **a foundation model**: a masked multimodal transformer pre-trained to reconstruct any modality from any other
+   (e.g. physical properties from observables), and
+2. **a science-language model**: the frozen foundation model (plus, optionally, a pretrained vision tower) bridged into
+   any Hugging Face causal LM, trained to answer questions about records (**align → SFT → GRPO**), and scored by
+   parsing its answers against ground truth.
+
+Everything is configured with YAML: a **schema** (what the data is), **tasks** (what to ask, how answers look), and
+run configs. No dataset-specific code is needed unless you want custom ingestion or derived facts, which plug in
+through small registries. Standalone — it depends only on `torch`, `numpy`, `pyyaml` (and `transformers` for the
+language-model part).
+
+```
+ raw data ──adapter──► ArrayStore ──► FoundationModel (masked multimodal pre-training)
+                          │                    │ frozen tokens
+                          │                    ▼
+      tasks.yaml ──► TaskSet ──► QA data ──► VLM: [lane tokens] + prompt ──► LLM ──► answer ──► parse ──► metrics / rewards
+                                   ▲             ▲
+                       vision tower (optional) ──┘
+```
+
+## Concepts
+
+| concept | where | what |
+|---|---|---|
+| **Schema** | `scifm/schema.py` | modalities with a *type*, *role*, normalisation; named **presets** = "what is shown" conditions |
+| **Modality types** | `scifm/model/tokenizers.py` | `sequence` (spectra, light curves, waveforms, histories), `scalars`, `categorical`, `set` (particles, hits, stars — ordered or permutation-invariant with anchor features), `image` |
+| **Roles** | schema | `both` (input + reconstruction target), `input`, `target` (never shown: labels/truth to infer), `aux` (facts only) |
+| **ArrayStore** | `scifm/data/store.py` | chunked, memory-mapped per-modality arrays + split + train-split normalisation stats; scales to 10⁸+ rows |
+| **Adapters** | `scifm/data/adapters` | `files` (npy/npz/HDF5/Parquet/CSV, no code) or your own registered adapter; split by random / column / **group hash** (sky patch, run, simulation box) |
+| **FoundationModel** | `scifm/model/fm.py` | one token sequence over all modalities; masking curriculum = presets + modality dropout + token masking |
+| **TaskSet** | `scifm/text/tasks.py` | Q/A templates with typed fields (`{z:.3f}` numeric, `{state}` categorical), derived facts (bins, expressions), conditional answer variants; parsers are generated from the templates |
+| **VLM** | `scifm/vlm/model.py` | lanes (`fm`, `vision`) → projectors (`mlp` or `resampler`) → any HF causal LM; LoRA built in |
+| **Training** | `scifm/train/pretrain.py`, `scifm/vlm/{train,grpo}.py` | DDP on torchrun / mpiexec (Aurora PALS, MPICH, OpenMPI) / SLURM; XPU, CUDA, MPS, CPU |
+
+## Install
+
+```bash
+# torch first (site build on HPC: Aurora frameworks module, Polaris conda, NERSC pytorch module, ...)
+pip install --no-deps -e .            # never let pip replace the accelerator torch
+pip install pyyaml numpy transformers safetensors pillow   # if not already present
+pytest -q                             # CPU tests: every modality type, store, FM, tasks, VLM align/SFT/GRPO
+```
+
+## Quick start (your own data, no code)
+
+```bash
+scifm ingest --adapter files --config ingest.yaml     # -> ArrayStore (schema inline or schema.yaml)
+scifm inspect /path/to/store
+scifm pretrain  --config pretrain.yaml                # or: mpiexec -n 12 ... (jobs/aurora.pbs, jobs/slurm.sbatch)
+scifm eval-fm   --ckpt run/ckpt_best.pt --store /path/to/store --preset observation --targets targets.yaml
+scifm train-vlm --config vlm.yaml                                   # stage 1: projectors
+scifm train-vlm --config vlm.yaml train.stage=sft train.init_from=align/final out=sft      # stage 2: + LoRA
+scifm grpo      --config vlm.yaml train.init_from=sft/final out=grpo                       # stage 3: RL, verifiable rewards
+scifm eval-vlm  --config vlm.yaml --ckpt grpo/final --regime obs
+scifm ask       --config vlm.yaml --ckpt grpo/final --row 123 --question "What is the redshift of this galaxy?"
+```
+
+Any config key can be overridden on the command line with dotted paths (`train.steps=100 lanes.0.projector=resampler`).
+
+## Examples
+
+| example | domain | shows |
+|---|---|---|
+| `examples/supermock/` | simulated galaxy lightcone (SuperMock v3) | custom adapter + facts hook; spectra, photometry, histories, scalars, rendered g/r/i cutouts; FM + VLM with an `fm` lane and a SigLIP2 `vision` lane |
+| `examples/hep_jets/` | collider jet tagging (synthetic) | particle `set` modality, truth labels with `role: target`, `group` split by event, `files` adapter (no code), resampler projector |
+| `examples/lightcurves/` | astronomical time series (synthetic) | multiple `sequence` modalities with gaps, class + period tasks, `derive: bins` |
+
+## Extending
+
+* **New dataset** — write a schema + tasks; use the `files` adapter, or register an adapter
+  (`@ADAPTERS.register("name")`, see `examples/supermock/supermock_plugin.py`). Details: `docs/ADDING_A_DATASET.md`.
+* **New modality type** (graphs, point clouds with edges, spectral cubes, ...) — subclass `Tokenizer`
+  (`patchify / unpatchify / embed / head / loss`) and `@MODALITY_TYPES.register("graph")`.
+* **Derived facts** — `@FACT_HOOKS.register(name)` and `facts_hook: name` in the schema.
+* **Rewards** — `@REWARDS.register(name)` (e.g. interval scores, physical-consistency checks) and weight them in `grpo.rewards`.
+* **Metrics** — `@METRICS.register(name)`.
+* **Vision preprocessing** — `@IMAGE_TRANSFORMS.register(name)` maps raw image arrays to RGB for pretrained towers.
+* Plugins load via `plugins:` lists in schemas/configs, `--plugins` on the CLI, or the `scifm.plugins` entry-point group.
+
+## Relation to PRISM
+scifm re-implements, standalone and dataset-agnostic, the pieces of the AI-ModCon PRISM workflow used in the
+GM-hackathon SuperMock project (mid-fusion encoder → projector → LLM; projector alignment → SFT → GRPO), plus the
+foundation-model pre-training PRISM does not provide. It does not import PRISM.
+
+See `docs/DESIGN.md` for the design notes and known limitations, `docs/HPC.md` for job templates.

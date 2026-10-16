@@ -1,0 +1,20 @@
+# Light-curve "science-language model": frozen light-curve FM -> MLP projector -> Qwen3-0.6B (CPU smoke settings).
+#   scifm train-vlm --config vlm.yaml
+#   scifm eval-vlm  --config vlm.yaml --ckpt runs/vlm_align/final --regime lc_only --n-rows 5
+#   scifm grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_align/final
+store: runs/store
+tasks: tasks.yaml
+out: runs/vlm_align
+llm: {model_id: Qwen/Qwen3-0.6B, dtype: float32, local_files_only: true}
+lanes:
+  - {name: lc, kind: fm, fm_ckpt: runs/fm/ckpt_best.pt, projector: mlp}     # 45 FM tokens -> 45 LM tokens
+lora: {r: 8, alpha: 16, dropout: 0.0}
+regimes:
+  - {name: lc_only,  show: lightcurve_only, tasks: all, exclude: [brightness], weight: 0.5}   # dmag carries no mean mag
+  - {name: lc_color, show: lc_color,        tasks: all, exclude: [brightness], weight: 0.3}
+  - {name: lc_mag,   show: lc_brightness,   tasks: [snr, amplitude, var_class], weight: 0.1}
+  - {name: full,     show: all,             tasks: [describe], weight: 0.1}
+train: {stage: align, steps: 200, batch: 4, lr: 1.0e-3, warmup: 5, save_every: 200, log_every: 20, seed: 0}
+eval: {regime: lc_only, n_rows: 3, max_new_tokens: 24}
+grpo: {group: 2, prompts: 2, steps: 2, max_new_tokens: 24, temperature: 0.8, beta: 0.04,
+       rewards: {format: 0.2, accuracy: 0.8}, lr: 5.0e-6, save_every: 2, log_every: 1}

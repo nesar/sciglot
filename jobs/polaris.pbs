@@ -1,0 +1,16 @@
+#!/bin/bash -l
+#PBS -N scifm
+#PBS -l select=1:system=polaris
+#PBS -l walltime=01:00:00
+#PBS -l filesystems=home:eagle
+#PBS -k doe
+#PBS -j oe
+# ALCF Polaris (4x A100 per node).  qsub -A <project> -q <queue|reservation> -v CMD="...",SCIFM_ENV=env.sh jobs/polaris.pbs
+set -eo pipefail
+cd "${PBS_O_WORKDIR:-.}"
+[ -n "${SCIFM_ENV:-}" ] && source "$SCIFM_ENV"
+: "${CMD:?set CMD}"
+NNODES=$(sort -u "$PBS_NODEFILE" | wc -l); PPN=${PPN:-4}
+export WORLD_SIZE=$((NNODES * PPN)) MASTER_ADDR=$(head -n1 "$PBS_NODEFILE") MASTER_PORT=${MASTER_PORT:-29511}
+export PYTHONUNBUFFERED=1
+mpiexec -n "$WORLD_SIZE" --ppn "$PPN" --depth 8 --cpu-bind depth bash -c 'export LOCAL_RANK=$PMI_LOCAL_RANK; '"$CMD"

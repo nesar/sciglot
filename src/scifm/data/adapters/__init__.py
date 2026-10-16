@@ -39,6 +39,8 @@ class _Source:
     """Lazy row-range reader over one file."""
 
     def __init__(self, spec: dict):
+        if "name" in spec and "columns" not in spec:          # {path, name} == one column
+            spec = {**spec, "columns": [spec["name"]]}
         self.spec = spec
         p = Path(spec["path"])
         self.kind = p.suffix.lower().lstrip(".")
@@ -72,7 +74,8 @@ def make_split(cfg: dict, n: int) -> np.ndarray:
     fr = np.asarray(cfg.get("fractions", [0.8, 0.1, 0.1]), float)
     edges = np.cumsum(fr / fr.sum())[:-1]
     if kind == "random":
-        u = np.random.default_rng(cfg.get("seed", 0)).random(n)
+        # salted stream: never identical to a generator the user seeded with the same integer for their own data
+        u = np.random.default_rng([int(cfg.get("seed", 0)), 0x5C1F]).random(n)
     elif kind == "group":
         col = _Source(cfg["column"]).read(0, n).reshape(n)
         salt = str(cfg.get("seed", 0))

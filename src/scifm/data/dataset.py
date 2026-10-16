@@ -31,22 +31,32 @@ def batch_from_store(store, rows, modalities=None, norm: Normalizer | None = Non
 class InMemory:
     """All rows of the chosen splits, normalised, resident on `device`."""
 
-    def __init__(self, store, splits=("train",), modalities=None, device="cpu", max_rows: int | None = None):
+    def __init__(self, store, splits=("train",), modalities=None, device="cpu", max_rows: int | None = None,
+                 chunk: int = 50_000):
         self.store = store
         self.norm = Normalizer(store.schema, store.stats)
         rows = np.concatenate([store.ids_of(s) for s in splits])
         if max_rows and len(rows) > max_rows:
             rows = np.sort(np.random.default_rng(0).choice(rows, max_rows, replace=False))
         self.rows = rows
-        self.data = batch_from_store(store, rows, modalities, self.norm, device)
         self.device = torch.device(device)
+        self.data = {}
+        for k in modalities or store.schema.visible():
+            # normalise in chunks; keep float16 modalities (e.g. large images) in float16 on the device
+            dt = torch.float16 if store.schema.modalities[k].dtype == "float16" else None
+            parts = []
+            for s in range(0, len(rows), chunk):
+                t = batch_from_store(store, rows[s:s + chunk], [k], self.norm, "cpu")[k]
+                parts.append((t.to(dt) if dt is not None else t).to(self.device))
+            self.data[k] = torch.cat(parts)
 
     def __len__(self) -> int:
         return len(self.rows)
 
     def batch(self, idx: torch.Tensor, modalities=None) -> dict:
         idx = idx.to(self.device)
-        return {k: v[idx] for k, v in self.data.items() if modalities is None or k in modalities}
+        return {k: (v[idx].float() if v.dtype == torch.float16 else v[idx])
+                for k, v in self.data.items() if modalities is None or k in modalities}
 
 
 def apply_preset(batch: dict, schema, preset) -> dict:

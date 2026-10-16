@@ -1,0 +1,20 @@
+store: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/data/scifm/supermock_store
+out: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/checkpoints/scifm/supermock_fm
+model: {d_model: 384, n_layers: 8, n_heads: 6}
+masking:
+  presets: {observation: 0.6, image_only: 0.2, observation_image: 0.2}   # inference conditions to practise
+  preset_prob: 0.4
+  modality_dropout: 0.3
+  token_mask: [0.15, 0.6]
+train: {steps: 8000, batch: 128, lr: 3.0e-4, weight_decay: 0.05, warmup: 500, eval_every: 1000, data: memory}
+eval:
+  presets: [observation, image_only]
+  limit: 8192
+  targets:
+    - {modality: scalars, feature: redshift, metric: [nmad_1pz, outlier_1pz]}
+    - {modality: scalars, feature: log_mstar_zobs, metric: mae}
+    - {modality: scalars, feature: log_ssfr, metric: mae}
+    - {modality: scalars, feature: log_mhalo_now, metric: mae}
+    - {modality: scalars, feature: central, metric: acc_threshold}
+    - {modality: sfh, metric: rmse}
+    - {modality: mah, metric: rmse}
