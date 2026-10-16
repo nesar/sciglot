@@ -27,4 +27,25 @@ Stage 1 — align (projectors + lane markers, 2000 steps × 16/rank × 12 ranks,
 (PRISM stage 1 on the same task family, spectra lane: z NMAD 0.028, log M* 0.22 — the projector output normalisation
 and EOS-terminated answers are the main differences.)
 
-Stage 2 — SFT (+ LoRA r=16): see below. Stage 3 — GRPO: see below.
+Stage 2 — SFT (init from align; + LoRA r=16 on the LM, lr 2e-4, 800 steps × 16/rank × 12 ranks, ~20 min), same
+200 val galaxies per regime:
+
+| regime (shown) | z NMAD | log M* MAE | log sSFR MAE | SF state acc | central acc | morph class acc | B/T MAE | g−r MAE | parse rate |
+|---|---|---|---|---|---|---|---|---|---|
+| SED + photometry | 0.0042 | 0.024 | 0.116 | 0.940 | 0.860 | – | – | – | 1.00 |
+| cutout only | 0.0242 | 0.145 | 0.252 | 0.895 | 0.730 | 0.960 | 0.039 | 0.013 | 1.00 |
+| SED + phot + cutout | 0.0044 | 0.031 | 0.126 | 0.945 | 0.835 | 0.935 | 0.042 | 0.018 | 0.995 |
+
+Also in SFT eval (SED + photometry): log M_halo MAE 0.18, formation t50 lookback MAE 0.44 Gyr, peak-SF lookback 0.84 Gyr.
+Answers parsed from generated text now match the FM's own regression heads (z 0.0046, M* 0.029 above).
+
+Stage 3 — GRPO (init from SFT; 100 steps × 4 prompts × 8 samples per rank × 12 ranks, lr 5e-6, ~35 min;
+reward = format + smooth accuracy). Training was stable (format 1.0, KL ≤ 1e-3, within-group reward std ~0.1), but
+the eval is **neutral within noise** vs SFT (same 200 val galaxies/regime): SED+phot z NMAD 0.0045 (SFT 0.0042),
+log M* 0.025 (0.024), log sSFR 0.113 (0.116), SF state 0.945 (0.940); cutout-only z 0.0230 (0.0242), r_e 0.183″
+(0.196″); everything else ±5 %. Expected: the accuracy reward rewards the same point estimate SFT already
+regresses, and 100 small steps is a short run. Where GRPO should pay off — not yet done:
+* rewards SFT cannot express: calibrated intervals (interval score), physical-consistency checks across answers
+  (sSFR = SFR − M*, central ⇒ M_host = M_halo), multi-quantity descriptions scored jointly;
+* harder regimes (noisy photometry once survey-depth noise is added, cutout-only satellites);
+* longer runs (≥ 1000 steps) and larger evals (≥ 2000 galaxies) to resolve < 5 % changes.
