@@ -1,0 +1,92 @@
+import numpy as np
+import torch
+import yaml
+
+from scifm.data.dataset import InMemory, apply_preset, batch_from_store
+from scifm.data.normalize import Normalizer
+from scifm.model.fm import FMConfig, FoundationModel, MaskingConfig
+from scifm.model.tokenizers import build_tokenizer
+from scifm.text.facts import FactsProvider
+from scifm.text.scoring import reward, score_records
+from scifm.text.tasks import TaskSet
+from scifm.train.evaluate import evaluate
+
+from conftest import TASKS
+
+
+def test_store_roundtrip(toy_store):
+    s = toy_store
+    assert len(s) == 1800 and len(s.info["chunks"]) == 3
+    rows = np.array([1799, 5, 600, 1201, 5])
+    a = s.take("props", rows)
+    assert a.shape == (5, 3) and np.allclose(a[1], a[4])
+    assert set(np.unique(s.split)) <= {0, 1, 2}
+    norm = Normalizer(s.schema, s.stats)
+    x = torch.as_tensor(s.take("curve", rows))
+    assert torch.allclose(norm.decode("curve", norm.encode("curve", x)), x, equal_nan=True, atol=1e-5)
+
+
+def test_tokenizers_roundtrip(toy_store):
+    s = toy_store
+    b = batch_from_store(s, np.arange(8))
+    for k, m in s.schema.modalities.items():
+        t = build_tokenizer(m, 32)
+        if m.type == "categorical":
+            continue
+        vals, valid = t.patchify(b[k])
+        back = t.unpatchify(torch.where(valid, vals, torch.full_like(vals, float("nan"))))
+        assert torch.allclose(back, b[k], equal_nan=True), k
+
+
+def test_fm_trains_and_evaluates(toy_store):
+    torch.manual_seed(0)
+    s = toy_store
+    m = FoundationModel(s.schema, FMConfig(d_model=64, n_layers=2, n_heads=4))
+    data = InMemory(s, ("train",), m.mods)
+    mcfg = MaskingConfig(presets={"observation": 1.0})
+    opt = torch.optim.AdamW(m.parameters(), lr=2e-3)
+    losses = []
+    for step in range(60):
+        idx = torch.randint(0, len(data), (64,))
+        b = data.batch(idx)
+        hide = m.sample_hide(64, "cpu", mcfg)
+        _, preds, patches, masks = m(b, hide)
+        loss, parts = m.loss(preds, patches, masks)
+        opt.zero_grad(); loss.backward(); opt.step()
+        losses.append(float(loss))
+    assert np.mean(losses[-10:]) < np.mean(losses[:10])
+    res = evaluate(m, s, "val", ["observation"], [{"modality": "props", "feature": "amp", "metric": "mae"},
+                                                  {"modality": "kind", "feature": "kind", "metric": "acc"}])
+    assert set(res) == {"observation/amp/mae", "observation/kind/acc"}
+    # preset with a feature subset: only 'mass' of props is shown
+    b = apply_preset(batch_from_store(s, np.arange(4), m.mods), s.schema, "obs_mass")
+    assert torch.isnan(b["props"][:, 0]).all() and torch.isfinite(b["props"][:, 2]).all()
+    out = m.predict(b, "obs_mass")
+    assert out["props"].shape == (4, 3) and out["kind"].shape == (4, 1) and out["hits"].shape == (4, 10, 3)
+
+
+def test_tasks_answer_parse_score(toy_store):
+    ts = TaskSet(TASKS)
+    fp = FactsProvider(toy_store, ts)
+    recs = []
+    for row in range(40):
+        f = fp(row)
+        for t in ts.tasks:
+            a = ts.answer(t, f)
+            assert a is not None, (t, f)
+            p = ts.parse(t, a)
+            assert p is not None, (t, a)
+            r, parts = reward(p, f, ts.tasks[t], ts)
+            assert parts["format"] == 1.0 and parts["accuracy"] > 0.9, (t, a, p, parts)
+            recs.append({"task": t, "facts": f, "answer": a})
+    sc = score_records(recs, ts)
+    assert sc["kind/kind/acc"] == 1.0 and sc["heavy/variant_acc"] == 1.0 and sc["amp/amp/mae"] < 0.006
+    assert ts.parse("amp", "no number here") is None
+    assert "amplitude" in ts.caption(fp(0))
+
+
+def test_tasks_yaml_roundtrip(tmp_path):
+    p = tmp_path / "t.yaml"
+    p.write_text(yaml.safe_dump(TASKS))
+    ts = TaskSet(yaml.safe_load(p.read_text()))
+    assert set(ts.tasks) == {"amp", "kind", "size", "heavy"}
