@@ -27,27 +27,41 @@ from ..registry import IMAGE_TRANSFORMS
 
 
 # ---------------------------------------------------------------- projectors
+class OutNorm(nn.Module):
+    """LayerNorm then a learned scalar gain initialised to the LM's token-embedding RMS, so projected tokens start at
+    the scale the LM expects (unnormalised projectors can drift out of bf16 range under large learning rates)."""
+
+    def __init__(self, d, scale: float = 1.0):
+        super().__init__()
+        self.ln = nn.LayerNorm(d, elementwise_affine=False)
+        self.gain = nn.Parameter(torch.tensor(float(scale)))
+
+    def forward(self, x):
+        return self.ln(x) * self.gain
+
+
 class MLPProjector(nn.Module):
-    def __init__(self, d_in, d_out, hidden_mult: float = 2.0):
+    def __init__(self, d_in, d_out, hidden_mult: float = 2.0, out_scale: float = 1.0):
         super().__init__()
         h = int(d_out * hidden_mult)
         self.net = nn.Sequential(nn.LayerNorm(d_in), nn.Linear(d_in, h), nn.GELU(), nn.Linear(h, d_out))
+        self.out_norm = OutNorm(d_out, out_scale)
 
     def forward(self, x):
-        return self.net(x)
+        return self.out_norm(self.net(x))
 
 
 class ResamplerProjector(nn.Module):
     """K learned queries cross-attend to the encoder tokens (fixed, short prefix for long token sets)."""
 
-    def __init__(self, d_in, d_out, n_queries: int = 32, n_layers: int = 2, n_heads: int = 8):
+    def __init__(self, d_in, d_out, n_queries: int = 32, n_layers: int = 2, n_heads: int = 8, out_scale: float = 1.0):
         super().__init__()
         self.q = nn.Parameter(torch.randn(n_queries, d_in) * 0.02)
         self.layers = nn.ModuleList([nn.MultiheadAttention(d_in, n_heads, batch_first=True) for _ in range(n_layers)])
         self.ffn = nn.ModuleList([nn.Sequential(nn.LayerNorm(d_in), nn.Linear(d_in, 4 * d_in), nn.GELU(), nn.Linear(4 * d_in, d_in))
                                   for _ in range(n_layers)])
         self.norm_kv = nn.LayerNorm(d_in)
-        self.out = nn.Sequential(nn.LayerNorm(d_in), nn.Linear(d_in, d_out))
+        self.out = nn.Sequential(nn.LayerNorm(d_in), nn.Linear(d_in, d_out), OutNorm(d_out, out_scale))
 
     def forward(self, x):
         kv = self.norm_kv(x)
@@ -58,12 +72,12 @@ class ResamplerProjector(nn.Module):
         return self.out(q)
 
 
-def build_projector(cfg: dict, d_in: int, d_out: int) -> nn.Module:
+def build_projector(cfg: dict, d_in: int, d_out: int, out_scale: float = 1.0) -> nn.Module:
     kind = cfg.get("projector", "mlp")
     if kind == "mlp":
-        return MLPProjector(d_in, d_out, cfg.get("hidden_mult", 2.0))
+        return MLPProjector(d_in, d_out, cfg.get("hidden_mult", 2.0), out_scale)
     if kind == "resampler":
-        return ResamplerProjector(d_in, d_out, cfg.get("n_queries", 32), cfg.get("n_layers", 2), cfg.get("n_heads", 8))
+        return ResamplerProjector(d_in, d_out, cfg.get("n_queries", 32), cfg.get("n_layers", 2), cfg.get("n_heads", 8), out_scale)
     raise ValueError(f"unknown projector {kind}")
 
 
@@ -152,10 +166,12 @@ class VLM(nn.Module):
             self.tok.pad_token = self.tok.eos_token
         self.llm = AutoModelForCausalLM.from_pretrained(lc["model_id"], dtype=dtype, local_files_only=lfo)
         self.llm.requires_grad_(False)
-        d = self.llm.get_input_embeddings().weight.shape[1]
+        ew = self.llm.get_input_embeddings().weight
+        d = ew.shape[1]
+        rms = float(ew.detach().float().pow(2).mean().sqrt())          # typical per-element scale of LM tokens
         self.lanes = nn.ModuleDict({l["name"]: LANES[l["kind"]](l) for l in cfg["lanes"]})
-        self.proj = nn.ModuleDict({l["name"]: build_projector(l, self.lanes[l["name"]].d_in, d) for l in cfg["lanes"]})
-        self.markers = nn.ParameterDict({l["name"]: nn.Parameter(torch.randn(2, d) * 0.02) for l in cfg["lanes"]})
+        self.proj = nn.ModuleDict({l["name"]: build_projector(l, self.lanes[l["name"]].d_in, d, rms) for l in cfg["lanes"]})
+        self.markers = nn.ParameterDict({l["name"]: nn.Parameter(torch.randn(2, d) * rms) for l in cfg["lanes"]})
         self.n_lora = apply_lora(self.llm, **cfg["lora"]) if cfg.get("lora") else 0
         self.prompt_tpl = cfg.get("prompt", "Question: {question}\nAnswer:")
 

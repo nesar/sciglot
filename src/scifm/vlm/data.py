@@ -27,6 +27,7 @@ class QAData:
                  split: str = "train", describe_questions=None, seed: int = 0):
         self.store, self.ts = store, taskset
         self.schema = store.schema
+        store.preload()                                   # small modalities in RAM; large ones stay memory-mapped
         self.norm = Normalizer(self.schema, store.stats)
         self.facts = FactsProvider(store, taskset)
         self.rows = store.ids_of(split)

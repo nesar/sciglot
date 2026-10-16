@@ -66,7 +66,7 @@ def run(cfg: dict) -> dict:
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / tc["warmup"])
                                               * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(1.0, s / tc["steps"])))))
     log = open(out / "metrics.jsonl", "a") if info.main else None
-    t0 = time.time()
+    t0, skipped = time.time(), 0
     for step in range(1, tc["steps"] + 1):
         model.train()
         batch = data.build(data.sample_items(tc["batch"]), model.encode_text, info.device)
@@ -74,8 +74,14 @@ def run(cfg: dict) -> dict:
             loss = net(batch)
         opt.zero_grad(set_to_none=True)
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(params, 1.0)
-        opt.step(); sched.step()
+        gn = torch.nn.utils.clip_grad_norm_(params, 1.0)
+        if torch.isfinite(gn):                           # gn is computed from all-reduced grads: same on every rank
+            opt.step()
+        else:
+            skipped += 1
+            if info.main:
+                print(f"[scifm] step {step}: non-finite gradients, update skipped (total {skipped})", flush=True)
+        sched.step()
         if info.main and (step % tc["log_every"] == 0 or step == 1):
             rec = {"step": step, "loss": loss.item(), "lr": sched.get_last_lr()[0], "elapsed_s": round(time.time() - t0, 1)}
             print(json.dumps(rec), flush=True); log.write(json.dumps(rec) + "\n"); log.flush()

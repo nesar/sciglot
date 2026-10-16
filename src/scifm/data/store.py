@@ -86,9 +86,25 @@ class ArrayStore:
                                  for k in range(len(self.info["chunks"]))]
         return self._parts[name]
 
+    def preload(self, max_bytes: float = 4e9, names=None) -> list[str]:
+        """Load modalities whose total size fits in `max_bytes` fully into RAM (fast random access); returns them."""
+        self._ram = getattr(self, "_ram", {})
+        loaded = []
+        cand = sorted((names or self.schema.modalities), key=lambda k: sum(p.nbytes for p in self.parts(k)))
+        used = sum(a.nbytes for a in self._ram.values())
+        for k in cand:
+            nb = sum(p.nbytes for p in self.parts(k))
+            if k in self._ram or used + nb > max_bytes:
+                continue
+            self._ram[k] = np.concatenate([np.asarray(p) for p in self.parts(k)]); used += nb; loaded.append(k)
+        return loaded
+
     def take(self, name: str, rows) -> np.ndarray:
         """Gather rows (any order) of one modality as a new array."""
         rows = np.asarray(rows, np.int64)
+        ram = getattr(self, "_ram", {})
+        if name in ram:
+            return ram[name][rows]
         parts = self.parts(name)
         if len(parts) == 1:
             order = np.argsort(rows, kind="stable")

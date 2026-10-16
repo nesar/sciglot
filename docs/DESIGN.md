@@ -24,7 +24,9 @@ preset (prob `preset_prob`, weighted) → hide everything not shown; else modali
 Mid-fusion: lane tokens (all FM hidden states, or a resampler's K queries for long token sets; or a vision
 tower's patch tokens) → projector → LM embedding space, framed by learned per-lane start/end vectors, followed by
 `Question: … Answer:`. A lane is omitted for samples that do not show it. Answers end with EOS so generation stops.
-Generation groups samples by length and never pads (left padding + fully-masked rows can produce NaN attention on
+Projectors end in a LayerNorm with a learned gain initialised to the LM's token-embedding RMS, so projected tokens
+start at the scale the LM expects (without it, alignment at lr ~1e-3 diverged to NaN in bf16 within 50 steps on
+OLMo-1B); updates with non-finite (all-reduced) gradients are skipped and logged. Generation groups samples by length and never pads (left padding + fully-masked rows can produce NaN attention on
 some backends). LoRA is built in (nn.Linear and GPT-2-style Conv1D); only projectors, markers and LoRA are saved.
 
 ## GRPO
