@@ -49,3 +49,10 @@ regresses, and 100 small steps is a short run. Where GRPO should pay off — not
   (sSFR = SFR − M*, central ⇒ M_host = M_halo), multi-quantity descriptions scored jointly;
 * harder regimes (noisy photometry once survey-depth noise is added, cutout-only satellites);
 * longer runs (≥ 1000 steps) and larger evals (≥ 2000 galaxies) to resolve < 5 % changes.
+
+## Caveat: the high-redshift tail
+Only ~1 % of galaxies have z > 0.65 (median z ≈ 0.16, 99th pct 0.64, max 1.6, in every split), so a 200-galaxy eval
+essentially never contains one and the numbers above describe z < 0.65. The walkthrough's demo galaxy happens to be
+in the tail (z = 1.13, log M* = 11.95): the VLM answers z = 0.85 from SED + photometry and saturates at "z = 1.9" from
+the cutout. Before quoting VLM numbers at high z: evaluate in redshift bins (or `n_rows` ≥ 5000), and reweight /
+oversample the tail in `regimes` or at ingest. The FM heads see the same imbalance.
