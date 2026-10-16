@@ -7,6 +7,7 @@
 # SLURM (e.g. NERSC Perlmutter: add -C gpu -A <account> -q regular; use a reservation with --reservation=<name>).
 #   sbatch --export=ALL,CMD="scifm pretrain --config cfg.yaml",SCIFM_ENV=env.sh jobs/slurm.sbatch
 set -eo pipefail
+ulimit -c "${CORE_LIMIT:-0}"          # GPU faults otherwise drop multi-GB core files in the work dir
 [ -n "${SCIFM_ENV:-}" ] && source "$SCIFM_ENV"
 : "${CMD:?set CMD}"
 export MASTER_ADDR=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n1)

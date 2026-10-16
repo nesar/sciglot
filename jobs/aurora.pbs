@@ -11,6 +11,7 @@
 #   multi-node: -l select=N (ranks = 12 * N; MASTER_ADDR = first host)
 # SCIFM_ENV: a script that loads modules + activates the Python environment (torch with XPU, scifm installed).
 set -eo pipefail
+ulimit -c "${CORE_LIMIT:-0}"          # GPU faults otherwise drop multi-GB core files in the work dir
 cd "${PBS_O_WORKDIR:-.}"
 [ -n "${SCIFM_ENV:-}" ] && source "$SCIFM_ENV"
 : "${CMD:?set CMD, e.g. -v CMD='scifm pretrain --config cfg.yaml'}"

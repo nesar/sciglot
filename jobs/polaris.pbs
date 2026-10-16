@@ -7,6 +7,7 @@
 #PBS -j oe
 # ALCF Polaris (4x A100 per node).  qsub -A <project> -q <queue|reservation> -v CMD="...",SCIFM_ENV=env.sh jobs/polaris.pbs
 set -eo pipefail
+ulimit -c "${CORE_LIMIT:-0}"          # GPU faults otherwise drop multi-GB core files in the work dir
 cd "${PBS_O_WORKDIR:-.}"
 [ -n "${SCIFM_ENV:-}" ] && source "$SCIFM_ENV"
 : "${CMD:?set CMD}"
