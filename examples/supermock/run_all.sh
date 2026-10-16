@@ -12,7 +12,7 @@ export SCIFM_WORK=${SCIFM_WORK:-$PWD/runs}
 E=examples/supermock
 W=$SCIFM_WORK/supermock
 sub() { qsub -A "$ACCOUNT" -q "$QUEUE" -o "$SCIFM_WORK/" ${DEP:+-W depend=afterok:$DEP} \
-          -v CMD="$1",SCIFM_ENV="$SCIFM_ENV",SCIFM_WORK="$SCIFM_WORK",FM_CLEAN=1 jobs/aurora.pbs; }
+          -v CMD="$1",SCIFM_ENV="$SCIFM_ENV",SCIFM_WORK="$SCIFM_WORK" jobs/aurora.pbs; }
 mkdir -p "$W"
 [ -f "$W/stamps/morph.npy" ] || python $E/stamps.py --source "$SUPERMOCK_DATA" --out "$W/stamps"
 [ -f "$W/store/store.json" ] || scifm ingest --adapter supermock --config $E/ingest.yaml --plugins $E/supermock_plugin.py

@@ -12,8 +12,11 @@ scripts export `WORLD_SIZE` (the templates do). One rank per GPU / GPU tile.
 | laptop / single GPU | — | run `scifm …` directly, or `torchrun --nproc-per-node N $(which scifm) …` |
 
 `SCIFM_ENV` is a script that loads site modules and activates the Python environment that has torch (site build)
-and scifm (`pip install --no-deps -e .`). Example used for development on Aurora:
-`FMs/fm_env.sh` (frameworks/2025.3.1 + venv).
+and scifm (`pip install --no-deps -e .`). On Aurora, e.g.:
+```bash
+module load frameworks            # PyTorch with XPU
+source /path/to/venv/bin/activate  # venv created with --system-site-packages, scifm installed
+```
 
 Throughput notes
 * Pre-training keeps the train split resident per rank (`train.data: memory`); float16 modalities (images) stay float16

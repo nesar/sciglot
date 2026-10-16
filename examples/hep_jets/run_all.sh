@@ -1,6 +1,6 @@
 #!/bin/bash
 # End-to-end on CPU (login node OK, no PBS): generate -> ingest -> FM pretrain -> baselines -> VLM align/eval/GRPO.
-#   source $FM/fm_env.sh default && ./run_all.sh            (N=30000 by default; N=3000 ./run_all.sh for a quick pass)
+#   (activate an env with torch + scifm) ./run_all.sh            (N=30000 by default; N=3000 ./run_all.sh for a quick pass)
 set -euo pipefail
 cd "$(dirname "$0")"                                  # all config paths are relative to this directory
 export SCIFM_DEVICE=${SCIFM_DEVICE:-cpu} OMP_NUM_THREADS=${OMP_NUM_THREADS:-16}

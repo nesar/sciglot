@@ -114,6 +114,6 @@ for a, (task, fld, lab) in zip(ax, [('redshift', 'redshift', 'z'), ('mstar', 'lo
     a.set_xlabel(f'true {lab}'); a.set_ylabel(f'answer {lab}'); a.set_title(f'{task} (n={len(pt)})')
 fig.suptitle(f'{stages[0]} model: numbers parsed from its answers (held-out sky, SED + photometry)'); plt.tight_layout(); plt.show()"""),
 ]
-nb = nbf.v4.new_notebook(cells=cells, metadata={"kernelspec": {"name": "prism-fm-default", "display_name": "PRISM default (Aurora)", "language": "python"}})
+nb = nbf.v4.new_notebook(cells=cells, metadata={"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}})
 out = Path(__file__).with_name("supermock_walkthrough.ipynb")
 nbf.write(nb, out); print("wrote", out)

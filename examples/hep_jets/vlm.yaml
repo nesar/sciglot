@@ -2,7 +2,7 @@
 #   scifm train-vlm --config vlm.yaml                                   (align: projector + lane markers)
 #   scifm eval-vlm  --config vlm.yaml --ckpt runs/vlm_align/final --regime constituents --n-rows 4
 #   scifm grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_align/final
-# Needs HF_HOME pointing at a cache holding Qwen/Qwen3-0.6B (fm_env.sh sets HF_HOME=$FM/hf).
+# Downloads Qwen/Qwen3-0.6B from the HF Hub (on offline nodes, pre-download it into $HF_HOME).
 store: runs/store
 tasks: tasks.yaml
 out: runs/vlm_align
