@@ -11,6 +11,5 @@ sources:
   cls:   {path: data/catalog.parquet, columns: [var_class], dtype: int}
   extra: {path: data/catalog.parquet, columns: [snr, noise]}
 ids: {path: data/catalog.parquet, columns: [source_id]}
-# NB: the random split draws default_rng(seed).random(n); do not reuse the generator's seed (it would correlate
-# the split with the first random draw of the generator, here the class).
+# (scifm salts the split's random stream, so reusing the generator's seed no longer correlates split and class.)
 split: {kind: random, fractions: [0.8, 0.1, 0.1], seed: 2024}

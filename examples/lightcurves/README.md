@@ -64,11 +64,10 @@ VLM smoke test (Qwen3-0.6B fp32, CPU):
 * `grpo`: 3 steps, group 2 × 2 prompts, 29 s. Rewards 0.58 / 0.21 / 0.37, KL ≈ 1e-5. This shows the RL path runs.
 
 ## Caveats
-* Do not reuse the generator's seed for the `random` split. `make_split` draws
-  `np.random.default_rng(seed).random(n)`, which is the same stream the generator's first
-  `rng.choice(4, n, p=...)` consumes. With both at seed 0, every flare landed in val/test and nothing else did.
-  `ingest.yaml` therefore uses seed 2024.
-* `color/rmse` under `lc_color` is meaningless, because colour is shown there; see the hep_jets README on
-  shown-feature scoring.
+* (Fixed in core) the `random` split used to draw the same stream as a generator seeded with the same integer,
+  which correlated split and class; the split stream is now salted. Numbers above were obtained before that fix with
+  seed 2024, so a re-run gives a different (equally random) split.
+* (Fixed in core) features a preset shows now pass through `predict` unchanged, so scoring them under a preset that
+  shows them is trivially exact rather than meaningless.
 * The template "This source is a {var_class}." reads "a eclipsing binary". This is cosmetic: the parser does
   not care.

@@ -75,9 +75,7 @@ Wall times on a quiet node: generate 30k jets about 25–60 s, ingest 5 s, pretr
 startup. Each Python start-up was 2 s on a quiet filesystem and up to 2–3 min when Lustre was congested.
 
 ## Caveats
-* `scifm.train.evaluate` also scores features that the preset shows. `FoundationModel.predict` returns head
-  outputs at the visible tokens, and those outputs are never trained, so shown features come out wrong.
-  Example: eta MAE is 1.09 when eta is shown and 0.083 when it is inferred. Only read targets that the preset
-  hides.
-* `eval-fm --targets` needs a file with a top-level `targets:` list (`targets.yaml`); it cannot read
-  `pretrain.yaml`'s `eval:` block.
+* (Fixed in core after these runs) `FoundationModel.predict` now passes shown features through unchanged, so
+  shown-feature scores (e.g. `pt/rel` under `with_kinematics`, 0.207 above) are no longer artefacts — they become
+  exact. Read inference skill from targets the preset hides.
+* (Fixed in core) `eval-fm --targets` also accepts a pretrain config (reads its `eval.targets`).
