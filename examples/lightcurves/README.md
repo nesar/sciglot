@@ -28,7 +28,7 @@ Two choices in the generator work around current limits of the core (see "rough 
 
 ## Commands
 ```bash
-source /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/fm_env.sh default
+# activate an environment with torch + scifm
 cd examples/lightcurves
 export SCIFM_DEVICE=cpu OMP_NUM_THREADS=16
 python make_lightcurves.py --n 20000 --out data

@@ -1,9 +1,9 @@
-store: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/data/scifm/supermock_store
-tasks: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/packages/scifm/examples/supermock/tasks.yaml
-out: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/checkpoints/scifm/supermock_vlm_align
-llm: {model_id: allenai/OLMo-1B-0724-hf, dtype: bfloat16, local_files_only: true}
+store: ${SCIFM_WORK:-runs}/supermock/store
+tasks: examples/supermock/tasks.yaml          # relative to the package root
+out: ${SCIFM_WORK:-runs}/supermock/vlm_align
+llm: {model_id: allenai/OLMo-1B-0724-hf, dtype: bfloat16}
 lanes:
-  - {name: galaxy, kind: fm, fm_ckpt: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/checkpoints/scifm/supermock_fm/ckpt_best.pt, projector: mlp, hidden_mult: 2}
+  - {name: galaxy, kind: fm, fm_ckpt: "${SCIFM_WORK:-runs}/supermock/fm/ckpt_best.pt", projector: mlp, hidden_mult: 2}
   - {name: image, kind: vision, modality: stamp, model_id: google/siglip2-base-patch16-224, transform: supermock_lupton,
      projector: mlp, hidden_mult: 1}
 lora: {r: 16, alpha: 32, dropout: 0.05}

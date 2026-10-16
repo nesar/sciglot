@@ -30,7 +30,7 @@ W → qq (2-prong) and top → bW → bqq (3-prong). Each jet is stored as up to
 
 ## Commands
 ```bash
-source /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/fm_env.sh default   # sets HF_HOME (Qwen3-0.6B cache)
+# activate an environment with torch + scifm; set HF_HOME if Qwen/Qwen3-0.6B is cached elsewhere
 cd examples/hep_jets
 export SCIFM_DEVICE=cpu OMP_NUM_THREADS=16
 python make_jets.py --n 30000 --out data

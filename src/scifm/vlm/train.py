@@ -23,6 +23,7 @@ from pathlib import Path
 import torch
 import yaml
 
+from ..config import load_yaml
 from ..data.store import ArrayStore
 from ..registry import import_modules
 from ..text.tasks import TaskSet
@@ -35,7 +36,7 @@ from .model import VLM
 def build(cfg: dict, split: str = "train", seed: int = 0, need_lora: bool = False):
     store = ArrayStore(cfg["store"])
     import_modules(store.schema.plugins + list(cfg.get("plugins") or []))
-    ts = TaskSet(yaml.safe_load(open(cfg["tasks"])), store.schema.object)
+    ts = TaskSet(load_yaml(cfg["tasks"]), store.schema.object)
     mcfg = {k: cfg[k] for k in ("llm", "lanes", "prompt") if k in cfg}
     if need_lora and cfg.get("lora"):
         mcfg["lora"] = cfg["lora"]

@@ -7,3 +7,5 @@ core.*
 *.npy
 data/
 checkpoints/
+*.safetensors
+.ipynb_checkpoints/

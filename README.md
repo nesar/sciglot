@@ -61,6 +61,8 @@ scifm ask       --config vlm.yaml --ckpt grpo/final --row 123 --question "What i
 ```
 
 Any config key can be overridden on the command line with dotted paths (`train.steps=100 lanes.0.projector=resampler`).
+Config strings expand environment variables, `${VAR}` (required) or `${VAR:-default}`, so committed configs carry no
+site paths (the examples write under `${SCIFM_WORK:-runs}`; quote such values inside `[...]` / `{...}`).
 
 ## Examples
 

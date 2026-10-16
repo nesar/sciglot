@@ -17,6 +17,7 @@ Everything is deterministic given the galaxy's row index.
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import numpy as np
 
@@ -112,3 +113,61 @@ def to_rgb(img: np.ndarray, alpha: float = 0.003, Q: float = 8.0) -> np.ndarray:
     mx = np.maximum(rgb.max(-1, keepdims=True), 1.0)
     rgb = np.where(mx > 1, rgb / mx, rgb)
     return (np.clip(rgb, 0, 1) * 255).astype(np.uint8)
+
+
+# --------------------------------------------------------------------------- driver
+_G: dict = {}
+
+
+def _init(src: str):
+    from supermock_plugin import SCALARS, decode
+    arr, meta = decode(Path(src))
+    names = meta["phot_names"]
+    _G["z"], _G["m"] = arr["scalars"][:, SCALARS.index("redshift")], arr["scalars"][:, SCALARS.index("log_mstar_zobs")]
+    _G["ssfr"] = arr["scalars"][:, -1]                                          # derived log_ssfr (last column)
+    _G["mags"] = {b: arr["phot"][:, names.index("LSST_" + b)] for b in "gri"}
+
+
+def _work(rows):
+    imgs, morphs = [], []
+    for r in rows:
+        img, mp = render(int(r), float(_G["z"][r]), float(_G["m"][r]), float(_G["ssfr"][r]),
+                         {b: float(_G["mags"][b][r]) for b in "gri"})
+        imgs.append(img); morphs.append([mp[k] for k in ("bt", "re_kpc", "re_arcsec", "q", "pa_deg", "arcsec_per_kpc")])
+    return rows, np.stack(imgs), np.asarray(morphs, np.float32)
+
+
+def main():
+    """python stamps.py --source $SUPERMOCK_DATA --out ${SCIFM_WORK:-runs}/supermock/stamps [--workers 64]
+    -> stamps_f16.npy (N, 3, 64, 64) nJy/pixel (float16, clipped to its range) and morph.npy (N, 6)."""
+    import argparse
+    import os
+    from multiprocessing import Pool
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--source", default=os.environ.get("SUPERMOCK_DATA"))
+    ap.add_argument("--out", default=os.path.join(os.environ.get("SCIFM_WORK", "runs"), "supermock", "stamps"))
+    ap.add_argument("--workers", type=int, default=os.cpu_count())
+    ap.add_argument("--chunk", type=int, default=500)
+    a = ap.parse_args()
+    if not a.source:
+        ap.error("--source (or $SUPERMOCK_DATA) is required")
+    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    _init(a.source)
+    N = len(_G["z"])
+    stamps = np.lib.format.open_memmap(out / "stamps_f16.npy", mode="w+", dtype=np.float16, shape=(N, 3, NPIX, NPIX))
+    morph = np.zeros((N, 6), np.float32)
+    lim = float(np.finfo(np.float16).max)
+    jobs = [np.arange(s, min(N, s + a.chunk)) for s in range(0, N, a.chunk)]
+    with Pool(a.workers, initializer=_init, initargs=(a.source,)) as pool:
+        for k, (rows, imgs, mph) in enumerate(pool.imap_unordered(_work, jobs)):
+            stamps[rows] = np.clip(imgs, -lim, lim); morph[rows] = mph
+            if k % 50 == 0:
+                print(f"{k + 1}/{len(jobs)} chunks", flush=True)
+    stamps.flush(); np.save(out / "morph.npy", morph)
+    print(f"wrote {N} cutouts to {out}")
+
+
+if __name__ == "__main__":
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    main()

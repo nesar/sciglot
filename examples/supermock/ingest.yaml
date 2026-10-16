@@ -1,6 +1,6 @@
 # scifm ingest --adapter supermock --config examples/supermock/ingest.yaml --plugins examples/supermock/supermock_plugin.py
-source: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/codes/supermock3d/data            # viewer data (details.json + details/shard_*.bin)
-out: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/data/scifm/supermock_store
-stamps: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/data/supermock/stamps/stamps_f16.npy   # optional pre-rendered cutouts (examples/supermock/stamps.py)
-morph: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/data/supermock/stamps/morph.npy
+source: ${SUPERMOCK_DATA}            # supermock3d viewer data dir (details.json + details/shard_*.bin)
+out: ${SCIFM_WORK:-runs}/supermock/store
+stamps: ${SCIFM_WORK:-runs}/supermock/stamps/stamps_f16.npy   # optional pre-rendered cutouts (examples/supermock/stamps.py)
+morph: ${SCIFM_WORK:-runs}/supermock/stamps/morph.npy
 chunk_rows: 50000

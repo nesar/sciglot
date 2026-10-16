@@ -117,3 +117,17 @@ def test_writer_clips_dtype_overflow(tmp_path):
     assert not np.isinf(out).any() and np.isnan(out[2, 0, 2, 2])
     assert out[0, 0, 0, 0] == 65504 and out[1, 0, 1, 1] == -65504
     assert s.info["clipped"]["img"] == 2
+
+
+def test_config_env_expansion(tmp_path, monkeypatch):
+    import pytest
+    from scifm.cli import load_config
+    p = tmp_path / "c.yaml"
+    p.write_text("store: ${SCIFM_T_WORK:-runs}/store\nsrc: ${SCIFM_T_SRC}\nn: 3\nl: [\"${SCIFM_T_SRC}/a\"]\n")
+    monkeypatch.delenv("SCIFM_T_WORK", raising=False)
+    monkeypatch.setenv("SCIFM_T_SRC", "/data")
+    c = load_config(str(p), ["out=${SCIFM_T_WORK:-w}/fm"])
+    assert c == {"store": "runs/store", "src": "/data", "n": 3, "l": ["/data/a"], "out": "w/fm"}
+    monkeypatch.delenv("SCIFM_T_SRC")
+    with pytest.raises(KeyError, match="SCIFM_T_SRC"):
+        load_config(str(p), [])

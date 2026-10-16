@@ -6,7 +6,7 @@
 store: runs/store
 tasks: tasks.yaml
 out: runs/vlm_align
-llm: {model_id: Qwen/Qwen3-0.6B, dtype: float32, local_files_only: true}
+llm: {model_id: Qwen/Qwen3-0.6B, dtype: float32}
 lanes:
   # 72 FM tokens (64 constituents + 8) -> 16 resampled LM tokens
   - {name: jet, kind: fm, fm_ckpt: runs/fm/ckpt_best.pt, projector: resampler, n_queries: 16, n_layers: 2, n_heads: 4}

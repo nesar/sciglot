@@ -14,6 +14,7 @@ set -eo pipefail
 ulimit -c "${CORE_LIMIT:-0}"          # GPU faults otherwise drop multi-GB core files in the work dir
 cd "${PBS_O_WORKDIR:-.}"
 [ -n "${SCIFM_ENV:-}" ] && source "$SCIFM_ENV"
+export HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-1}   # compute nodes have no internet: pre-download models into $HF_HOME
 : "${CMD:?set CMD, e.g. -v CMD='scifm pretrain --config cfg.yaml'}"
 NNODES=$(sort -u "${PBS_NODEFILE:-/dev/null}" 2>/dev/null | wc -l); NNODES=${NNODES:-1}; [ "$NNODES" -ge 1 ] || NNODES=1
 PPN=${PPN:-12}

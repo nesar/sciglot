@@ -21,15 +21,17 @@ code("""import json, os, sys
 from pathlib import Path
 import numpy as np, torch, yaml, matplotlib.pyplot as plt
 
-HERE = Path.cwd() if (Path.cwd() / 'vlm.yaml').exists() else Path('/lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/packages/scifm/examples/supermock')
-os.environ.setdefault('HF_HOME', '/lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/hf')
-os.environ.setdefault('HF_HUB_OFFLINE', '1')
+# Run from examples/supermock (or the package root). Paths come from $SCIFM_WORK (default runs/) as in run_all.sh;
+# set HF_HOME / HF_HUB_OFFLINE=1 in the kernel's environment if the node is offline.
+HERE = Path.cwd() if (Path.cwd() / 'vlm.yaml').exists() else Path.cwd() / 'examples' / 'supermock'
+ROOT = HERE.parents[1]; os.chdir(ROOT); sys.path.insert(0, str(HERE))
 from scifm import ArrayStore, FoundationModel, TaskSet
 from scifm.registry import import_modules
 from scifm.train.dist import pick_device
 from scifm.train.evaluate import predict_rows, score_targets
 DEV = pick_device()
-PRE = yaml.safe_load(open(HERE / 'pretrain.yaml')); VLMCFG = yaml.safe_load(open(HERE / 'vlm.yaml'))
+from scifm.config import load_yaml
+PRE = load_yaml(HERE / 'pretrain.yaml'); VLMCFG = load_yaml(HERE / 'vlm.yaml')
 store = ArrayStore(PRE['store']); import_modules(store.schema.plugins)
 CK = Path(VLMCFG['out']).parent
 print(store.describe()); print('device', DEV)"""),
@@ -72,10 +74,10 @@ code("""from scifm.vlm import train as T
 from scifm.vlm.data import QAData
 from scifm.vlm.evaluate import evaluate_vlm, eval_items, generate_answers
 from scifm.text.scoring import score_records
-stages = [s for s in ('grpo', 'sft', 'align') if (CK / f'supermock_vlm_{s}' / 'final' / 'trainable.safetensors').exists()]
+stages = [s for s in ('grpo', 'sft', 'align') if (CK / f'vlm_{s}' / 'final' / 'trainable.safetensors').exists()]
 print('available stages:', stages)
 def load_stage(stage):
-    cfg = dict(VLMCFG, train={'init_from': str(CK / f'supermock_vlm_{stage}' / 'final')})
+    cfg = dict(VLMCFG, train={'init_from': str(CK / f'vlm_{stage}' / 'final')})
     model, _, st, ts = T.build(cfg, need_lora=stage != 'align')
     model.to(DEV).eval()
     data = QAData(st, ts, cfg['regimes'], cfg['lanes'], {n: l.modalities for n, l in model.lanes.items() if hasattr(l, 'modalities')}, 'test')

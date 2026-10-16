@@ -8,14 +8,23 @@ and M*; the mock has no simulated morphology).
 | file | what |
 |---|---|
 | `supermock_plugin.py` | `supermock` adapter (decodes the viewer shards; truncates histories at z_obs; RA-wedge split), `supermock` facts hook (formation lookback, host mass, infall time, colours, morphology), `supermock_lupton` image transform |
-| `stamps.py` | cutout renderer (bulge + disk Sérsic, LSST PSF/pixels, real photometry) |
-| `ingest.yaml`, `pretrain.yaml`, `tasks.yaml`, `vlm.yaml` | configs |
-| `run_all.sh` | chained PBS jobs on Aurora: pretrain → align → SFT → GRPO |
+| `stamps.py` | cutout renderer (bulge + disk Sérsic, LSST PSF/pixels, real photometry); `python stamps.py` renders all of them |
+| `ingest.yaml`, `pretrain.yaml`, `tasks.yaml`, `vlm.yaml` | configs (paths from `$SUPERMOCK_DATA` and `$SCIFM_WORK`, default `runs/`) |
+| `run_all.sh` | cutouts → ingest → chained PBS jobs (Aurora): pretrain → align → SFT → GRPO |
+| `build_notebook.py` → `supermock_walkthrough.ipynb` | data, FM inference, ask the VLM, compare stages |
 
 ```bash
+git clone https://github.com/nesar/supermock3d                      # the data (data/details.json + data/details/*.bin)
+export SUPERMOCK_DATA=$PWD/supermock3d/data SCIFM_WORK=/path/with/space   # outputs go to $SCIFM_WORK/supermock/
+# from the scifm package root:
+python examples/supermock/stamps.py                                  # ~305k cutouts, 7.5 GB float16 (multiprocess)
 scifm ingest --adapter supermock --config examples/supermock/ingest.yaml --plugins examples/supermock/supermock_plugin.py
+scifm pretrain  --config examples/supermock/pretrain.yaml            # or all stages as jobs:
 ACCOUNT=<proj> QUEUE=<queue> SCIFM_ENV=<env.sh> bash examples/supermock/run_all.sh
 ```
+The VLM uses `allenai/OLMo-1B-0724-hf` and `google/siglip2-base-patch16-224` from the Hugging Face Hub. Compute nodes
+are often offline (`jobs/aurora.pbs` sets `HF_HUB_OFFLINE=1`): download both into `$HF_HOME` on a login node first,
+e.g. `huggingface-cli download allenai/OLMo-1B-0724-hf`.
 
 Results: see `RESULTS.md` (filled in from the runs' `eval*.json`).
 Caveat: the mock photometry and SEDs are noiseless, so photo-z and property errors are optimistic.

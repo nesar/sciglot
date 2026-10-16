@@ -1,5 +1,5 @@
-store: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/data/scifm/supermock_store
-out: /lus/flare/projects/AuroraGPT/nesar/Projects/GM_hackathon/FMs/checkpoints/scifm/supermock_fm
+store: ${SCIFM_WORK:-runs}/supermock/store
+out: ${SCIFM_WORK:-runs}/supermock/fm
 model: {d_model: 384, n_layers: 8, n_heads: 6}
 masking:
   presets: {observation: 0.6, image_only: 0.2, observation_image: 0.2}   # inference conditions to practise

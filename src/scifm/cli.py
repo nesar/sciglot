@@ -19,6 +19,8 @@ import sys
 
 import yaml
 
+from .config import expand, load_yaml
+
 
 def _set(d, dotted: str, value):
     keys = dotted.split(".")
@@ -33,11 +35,11 @@ def _set(d, dotted: str, value):
 
 
 def load_config(path: str, overrides: list[str]) -> dict:
-    cfg = yaml.safe_load(open(path)) if path else {}
+    cfg = load_yaml(path, expand_vars=False) if path else {}
     for o in overrides:
         k, v = o.split("=", 1)
         _set(cfg, k, yaml.safe_load(v))
-    return cfg
+    return expand(cfg, path or "overrides")
 
 
 def main(argv=None):
@@ -69,7 +71,7 @@ def main(argv=None):
         from .data.adapters import run_adapter
         from .registry import import_modules
         import_modules(a.plugins)
-        run_adapter(a.adapter, yaml.safe_load(open(a.config)))
+        run_adapter(a.adapter, load_yaml(a.config))
     elif a.cmd == "pretrain":
         from .train.pretrain import run
         run(load_config(a.config, a.overrides))
@@ -87,7 +89,7 @@ def main(argv=None):
         dev = pick_device()
         store = ArrayStore(a.store)
         m, _ = FoundationModel.load(a.ckpt, map_location=dev); m.to(dev)
-        tg = yaml.safe_load(open(a.targets))
+        tg = load_yaml(a.targets)
         targets = tg if isinstance(tg, list) else (tg.get("targets") or (tg.get("eval") or {}).get("targets") or [])
         print(json.dumps(evaluate(m, store, a.split, [a.preset], targets, limit=a.limit), indent=1))
     elif a.cmd in ("eval-vlm", "ask"):

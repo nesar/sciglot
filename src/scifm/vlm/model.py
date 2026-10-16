@@ -127,9 +127,9 @@ class VisionLane(nn.Module):
         super().__init__()
         from transformers import AutoConfig, AutoModel
         self.cfg = cfg
-        m = AutoModel.from_pretrained(cfg["model_id"], local_files_only=cfg.get("local_files_only", True))
+        m = AutoModel.from_pretrained(cfg["model_id"], local_files_only=cfg.get("local_files_only", False))
         self.vision = getattr(m, "vision_model", m)
-        vc = getattr(AutoConfig.from_pretrained(cfg["model_id"], local_files_only=cfg.get("local_files_only", True)),
+        vc = getattr(AutoConfig.from_pretrained(cfg["model_id"], local_files_only=cfg.get("local_files_only", False)),
                      "vision_config", None) or self.vision.config
         self.d_in = int(vc.hidden_size)
         self.size = int(cfg.get("image_size", getattr(vc, "image_size", 224)))
@@ -161,7 +161,7 @@ class VLM(nn.Module):
         self.cfg = cfg
         lc = cfg["llm"]
         dtype = getattr(torch, lc.get("dtype", "bfloat16"))
-        lfo = lc.get("local_files_only", True)
+        lfo = lc.get("local_files_only", False)
         self.tok = AutoTokenizer.from_pretrained(lc.get("tokenizer_id", lc["model_id"]), local_files_only=lfo)
         if self.tok.pad_token is None:
             self.tok.pad_token = self.tok.eos_token
