@@ -22,7 +22,7 @@ def _is_linear_like(m) -> bool:
 
 
 class LoRALinear(nn.Module):
-    def __init__(self, base: nn.Module, r: int = 16, alpha: float = 32.0, dropout: float = 0.0):
+    def __init__(self, base: nn.Module, r: int = 16, alpha: float = 32.0, dropout: float = 0.0, dtype: str = "base"):
         super().__init__()
         self.base = base
         d_in, d_out = _io(base)
@@ -35,7 +35,10 @@ class LoRALinear(nn.Module):
         nn.init.zeros_(self.lora_b.weight)
         self.drop = nn.Dropout(dropout) if dropout else nn.Identity()
         self.enabled = True
-        self.lora_a.to(base.weight.device); self.lora_b.to(base.weight.device)      # adapters stay fp32
+        # dtype "base" (default): adapters in the base layer's dtype (e.g. bf16) — avoids mixed fp32/bf16 matmuls, which
+        # triggered GPU page faults on Intel XPU; "float32": fp32 adapters (more precise optimizer updates)
+        tgt = base.weight.dtype if dtype == "base" else getattr(__import__("torch"), dtype)
+        self.lora_a.to(base.weight.device, tgt); self.lora_b.to(base.weight.device, tgt)
 
     def forward(self, x):
         y = self.base(x)
@@ -44,15 +47,24 @@ class LoRALinear(nn.Module):
         return y
 
 
-def apply_lora(model: nn.Module, r: int = 16, alpha: float = 32.0, dropout: float = 0.05,
+def apply_lora(model: nn.Module, r: int = 16, alpha: float = 32.0, dropout: float = 0.05, dtype: str = "base",
                targets: str = r"(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj|c_attn|c_proj|c_fc|query|key|value|dense)$",
                exclude: str = r"lm_head") -> int:
-    """Wrap matching linear layers (nn.Linear or transformers Conv1D); returns how many were wrapped."""
+    """Wrap matching linear layers (nn.Linear or transformers Conv1D); returns how many were wrapped.
+    `targets`: a regex, a list of module-name suffixes, or a preset: "attention", "mlp", "all" (default regex)."""
+    presets = {"attention": r"(q_proj|k_proj|v_proj|o_proj|c_attn|query|key|value)$",
+               "mlp": r"(gate_proj|up_proj|down_proj|c_fc|fc1|fc2)$"}
+    if isinstance(targets, (list, tuple)):
+        targets = "(" + "|".join(re.escape(t) for t in targets) + ")$"
+    elif targets in presets:
+        targets = presets[targets]
+    elif targets == "all":
+        targets = r".*"
     pat, ex = re.compile(targets), re.compile(exclude)
     todo = [(n, m) for n, m in model.named_modules() if _is_linear_like(m) and pat.search(n) and not ex.search(n)]
     for name, lin in todo:
         parent = model.get_submodule(name.rsplit(".", 1)[0]) if "." in name else model
-        setattr(parent, name.rsplit(".", 1)[-1], LoRALinear(lin, r, alpha, dropout))
+        setattr(parent, name.rsplit(".", 1)[-1], LoRALinear(lin, r, alpha, dropout, dtype))
     return len(todo)
 
 

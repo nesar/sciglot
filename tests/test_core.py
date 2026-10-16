@@ -101,3 +101,19 @@ def test_predict_passes_shown_features_through(toy_store):
     assert torch.isfinite(out["props"][:, 0]).all()                     # hidden feature: predicted
     cur = b["curve"]; ok = torch.isfinite(cur)
     assert torch.allclose(out["curve"][ok], cur[ok])
+
+
+def test_writer_clips_dtype_overflow(tmp_path):
+    from scifm.data.store import StoreWriter
+    from scifm.schema import Schema
+    schema = Schema.from_dict({"name": "clip", "modalities": {
+        "img": {"type": "image", "shape": [1, 4, 4], "patch": 2, "dtype": "float16", "norm": "none"}}})
+    w = StoreWriter(tmp_path / "s", schema)
+    a = np.zeros((4, 1, 4, 4), np.float32)
+    a[0, 0, 0, 0], a[1, 0, 1, 1], a[2, 0, 2, 2] = 1e6, -1e6, np.nan
+    w.append({"img": a}, np.zeros(4, np.int8))
+    s = w.close()
+    out = s.take("img", np.arange(4)).astype(np.float32)
+    assert not np.isinf(out).any() and np.isnan(out[2, 0, 2, 2])
+    assert out[0, 0, 0, 0] == 65504 and out[1, 0, 1, 1] == -65504
+    assert s.info["clipped"]["img"] == 2

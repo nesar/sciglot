@@ -27,7 +27,8 @@ tower's patch tokens) → projector → LM embedding space, framed by learned pe
 Projectors end in a LayerNorm with a learned gain initialised to the LM's token-embedding RMS, so projected tokens
 start at the scale the LM expects (without it, alignment at lr ~1e-3 diverged to NaN in bf16 within 50 steps on
 OLMo-1B); updates with non-finite (all-reduced) gradients are skipped and logged. Generation groups samples by length and never pads (left padding + fully-masked rows can produce NaN attention on
-some backends). LoRA is built in (nn.Linear and GPT-2-style Conv1D); only projectors, markers and LoRA are saved.
+some backends). Training sequences are right-padded to a multiple of 64 (`pad_to_multiple`): arbitrary
+lengths triggered a deterministic GPU page fault in LoRA SFT on Intel XPU. LoRA is built in (nn.Linear and GPT-2-style Conv1D); only projectors, markers and LoRA are saved.
 
 ## GRPO
 G samples per prompt, group-normalised advantages, per-token KL to the reference policy (k3 estimator), one on-policy

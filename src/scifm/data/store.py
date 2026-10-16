@@ -49,6 +49,14 @@ class StoreWriter:
             if a.shape != (n, *spec.feature_shape()):
                 raise ValueError(f"{name}: expected {(n, *spec.feature_shape())}, got {a.shape}")
             dt = np.int32 if spec.type == "categorical" else np.dtype(spec.dtype)
+            if np.issubdtype(dt, np.floating) and np.finfo(dt).max < np.finfo(np.float32).max:
+                lim = float(np.finfo(dt).max)            # e.g. float16: values beyond 65504 would become inf
+                over = np.abs(np.nan_to_num(a.astype(np.float64, copy=False))) > lim
+                if over.any():
+                    self.meta.setdefault("clipped", {}).setdefault(name, 0)
+                    self.meta["clipped"][name] += int(over.sum())
+                    print(f"[scifm] {name}: {int(over.sum())} values exceed {dt} range in chunk {k}; clipped to +-{lim:g}")
+                    a = np.clip(a, -lim, lim)
             np.save(self.root / name / f"part-{k:05d}.npy", a.astype(dt, copy=False))
         self.chunks.append(n)
         self.splits.append(np.asarray(split, np.int8))

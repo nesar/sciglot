@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from pathlib import Path
 
@@ -70,6 +71,9 @@ def run(cfg: dict) -> dict:
     for step in range(1, tc["steps"] + 1):
         model.train()
         batch = data.build(data.sample_items(tc["batch"]), model.encode_text, info.device)
+        if os.environ.get("SCIFM_DEBUG_BATCHES") and info.main:
+            lens = [len(p) + len(a) for p, a in zip(batch["prompt_ids"], batch["answer_ids"])]
+            print(f"[debug] step {step} text_lens={lens} items={batch['items']} shown={ {k: sum(v) for k, v in batch['shown'].items()} }", flush=True)
         with D.autocast(info.device):
             loss = net(batch)
         opt.zero_grad(set_to_none=True)

@@ -141,7 +141,8 @@ class VisionLane(nn.Module):
             self.vision.requires_grad_(False).eval()
 
     def forward(self, images: torch.Tensor):
-        rgb = self.transform(images, None)
+        x = torch.nan_to_num(images.float(), nan=0.0, posinf=0.0, neginf=0.0)      # never feed non-finite pixels
+        rgb = torch.nan_to_num(self.transform(x, None), nan=0.0).clamp(0, 1)
         rgb = F.interpolate(rgb, size=(self.size, self.size), mode="bilinear", align_corners=False)
         px = ((rgb - self.mean) / self.std).to(next(self.vision.parameters()).dtype)
         ctx = torch.no_grad() if self.frozen else torch.enable_grad()
@@ -232,6 +233,9 @@ class VLM(nn.Module):
         seqs, labs = self._sequences(batch, with_answer)
         dt, B = seqs[0].dtype, len(seqs)
         L = max(s.shape[0] for s in seqs)
+        m = int(self.cfg.get("pad_to_multiple", 64))     # regular GEMM shapes (an odd B*L hit an Intel-GPU page fault in LoRA training)
+        if m > 1:
+            L = -(-L // m) * m
         d = seqs[0].shape[1]
         x = torch.zeros(B, L, d, device=self.device, dtype=dt)
         att = torch.zeros(B, L, dtype=torch.long, device=self.device)

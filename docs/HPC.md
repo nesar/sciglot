@@ -22,3 +22,9 @@ Throughput notes
 * Aurora specifics found in development: the fused eval-mode TransformerEncoder path rejects bf16 autocast (disabled
   globally in `scifm.model.fm`); `mpiexec` needs `cray-pals` loaded; nodes in some reservations cannot stream PBS logs
   (output appears when the job ends) — every run also writes `metrics.jsonl` in its output directory.
+* Intel GPU page faults (`Segmentation fault from GPU … banned`, rank aborts with signal 6) in LoRA SFT on Aurora
+  were deterministic: one specific batch (sequence length / shape) faulted every time, reproducible on one tile with
+  the same `train.seed`. Not caused by NaNs, LoRA dtype or dropout. Padding the assembled sequence to a multiple of
+  64 (`vlm.pad_to_multiple`, now the default) fixes it; attention-only LoRA (`lora.targets=attention`) without
+  padding also avoided it. If you see a fault, first try a different `pad_to_multiple`; keep `save_every` modest
+  and restart from the last `step_*` with `train.init_from=<run>/step_N` (weights only; the optimizer restarts).
