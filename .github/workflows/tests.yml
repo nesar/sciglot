@@ -11,11 +11,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Install (CPU torch first; scifm never pulls torch itself)
+      - name: Install (CPU torch first; sciglot never pulls torch itself)
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -e ".[vlm,io,dev]" tokenizers
       - name: Test
         env:
-          SCIFM_DEVICE: cpu
+          SCIGLOT_DEVICE: cpu
         run: pytest -q

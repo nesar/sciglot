@@ -11,13 +11,13 @@ import pytest
 import torch
 import yaml
 
-from scifm.data.adapters import run_adapter
-from scifm.data.dataset import batch_from_store
-from scifm.model.fm import FoundationModel
-from scifm.text.facts import FactsProvider
-from scifm.text.scoring import reward, score_records
-from scifm.text.tasks import TaskSet
-from scifm.train import pretrain
+from sciglot.data.adapters import run_adapter
+from sciglot.data.dataset import batch_from_store
+from sciglot.model.fm import FoundationModel
+from sciglot.text.facts import FactsProvider
+from sciglot.text.scoring import reward, score_records
+from sciglot.text.tasks import TaskSet
+from sciglot.train import pretrain
 
 EX = Path(__file__).resolve().parents[1] / "examples"
 

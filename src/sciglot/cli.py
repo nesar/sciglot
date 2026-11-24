@@ -1,13 +1,13 @@
-"""`scifm` command line.
+"""`sciglot` command line.
 
-    scifm inspect   <store>                                  describe an ArrayStore
-    scifm ingest    --adapter NAME --config adapter.yaml     raw data -> ArrayStore (scifm.data.adapters)
-    scifm pretrain  --config pretrain.yaml [k=v ...]          foundation-model pre-training
-    scifm eval-fm   --ckpt ckpt.pt --store S --preset P --targets targets.yaml
-    scifm train-vlm --config vlm.yaml [train.stage=sft ...]   VLM alignment / SFT
-    scifm grpo      --config vlm.yaml [train.init_from=...]   VLM reinforcement learning with verifiable rewards
-    scifm eval-vlm  --config vlm.yaml --ckpt run/final [--regime obs --n-rows 300]
-    scifm ask       --config vlm.yaml --ckpt run/final --row 123 --question "..." [--regime obs]
+    sciglot inspect   <store>                                  describe an ArrayStore
+    sciglot ingest    --adapter NAME --config adapter.yaml     raw data -> ArrayStore (sciglot.data.adapters)
+    sciglot pretrain  --config pretrain.yaml [k=v ...]          foundation-model pre-training
+    sciglot eval-fm   --ckpt ckpt.pt --store S --preset P --targets targets.yaml
+    sciglot train-vlm --config vlm.yaml [train.stage=sft ...]   VLM alignment / SFT
+    sciglot grpo      --config vlm.yaml [train.init_from=...]   VLM reinforcement learning with verifiable rewards
+    sciglot eval-vlm  --config vlm.yaml --ckpt run/final [--regime obs --n-rows 300]
+    sciglot ask       --config vlm.yaml --ckpt run/final --row 123 --question "..." [--regime obs]
 Overrides use dotted keys: train.steps=100 lanes.0.projector=resampler
 """
 
@@ -45,7 +45,7 @@ def load_config(path: str, overrides: list[str]) -> dict:
 def main(argv=None):
     from .registry import load_plugins
     load_plugins()
-    ap = argparse.ArgumentParser(prog="scifm")
+    ap = argparse.ArgumentParser(prog="sciglot")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("inspect"); s.add_argument("store")
     s = sub.add_parser("ingest"); s.add_argument("--adapter", required=True); s.add_argument("--config", required=True)

@@ -1,7 +1,7 @@
 """Pre-train a FoundationModel on an ArrayStore (masked multimodal modelling).
 
-    scifm pretrain --config pretrain.yaml [key=value overrides ...]
-    mpiexec -n 12 -ppn 12 scifm pretrain --config ...         # data-parallel; see jobs/
+    sciglot pretrain --config pretrain.yaml [key=value overrides ...]
+    mpiexec -n 12 -ppn 12 sciglot pretrain --config ...         # data-parallel; see jobs/
 
 Config (YAML):
     store: /path/to/store
@@ -10,7 +10,7 @@ Config (YAML):
     masking: {presets: {observation: 1.0}, preset_prob: 0.35, modality_dropout: 0.3, token_mask: [0.15, 0.6]}
     train:   {steps: 8000, batch: 128, lr: 3.0e-4, weight_decay: 0.05, warmup: 500, eval_every: 1000, seed: 0,
               data: memory | mmap, max_rows: null}
-    eval:    {presets: [observation], targets: [...], limit: 8192}      (see scifm.train.evaluate)
+    eval:    {presets: [observation], targets: [...], limit: 8192}      (see sciglot.train.evaluate)
 Writes <out>/{ckpt_best.pt, ckpt_last.pt, metrics.jsonl, eval_<split>.json, config.yaml}.
 """
 
@@ -56,7 +56,7 @@ def run(cfg: dict) -> dict:
         norm = Normalizer(store.schema, store.stats)
         get = lambda idx: batch_from_store(store, rows[idx.cpu().numpy()], model.mods, norm, dev)
     if info.main:
-        print(f"[scifm] FM {sum(p.numel() for p in model.parameters())/1e6:.1f}M params, {model.n_tokens} tokens, "
+        print(f"[sciglot] FM {sum(p.numel() for p in model.parameters())/1e6:.1f}M params, {model.n_tokens} tokens, "
               f"modalities={model.mods}, world={info.world}, device={dev}, train rows={n_train:,}", flush=True)
     # find_unused_parameters: masking can leave e.g. a modality's mask vector or an input-only modality's
     # parameters out of a given step's graph

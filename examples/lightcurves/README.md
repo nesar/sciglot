@@ -1,4 +1,4 @@
-# lightcurves: variable-star / transient classification with scifm (two-band time series)
+# lightcurves: variable-star / transient classification with sciglot (two-band time series)
 
 This is the second dataset that uses only the public API, after `hep_jets`. The data are synthetic two-band
 light curves on a fixed grid of 200 samples (100 days, dt = 0.5 d), in four classes: constant, pulsator,
@@ -28,12 +28,12 @@ Two choices in the generator work around current limits of the core (see "rough 
 
 ## Commands
 ```bash
-# activate an environment with torch + scifm
+# activate an environment with torch + sciglot
 cd examples/lightcurves
-export SCIFM_DEVICE=cpu OMP_NUM_THREADS=16
+export SCIGLOT_DEVICE=cpu OMP_NUM_THREADS=16
 python make_lightcurves.py --n 20000 --out data
-scifm ingest --adapter files --config ingest.yaml
-scifm pretrain --config pretrain.yaml                 # add: out=runs/fm_4k train.steps=4000 for the longer run
+sciglot ingest --adapter files --config ingest.yaml
+sciglot pretrain --config pretrain.yaml                 # add: out=runs/fm_4k train.steps=4000 for the longer run
 python baseline.py runs/store
 ./run_vlm.sh                                          # align (200 steps) -> eval-vlm (5 rows) -> grpo (3 steps)
 # or simply: ./run_all.sh

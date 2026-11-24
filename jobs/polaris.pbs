@@ -1,15 +1,15 @@
 #!/bin/bash -l
-#PBS -N scifm
+#PBS -N sciglot
 #PBS -l select=1:system=polaris
 #PBS -l walltime=01:00:00
 #PBS -l filesystems=home:eagle
 #PBS -k doe
 #PBS -j oe
-# ALCF Polaris (4x A100 per node).  qsub -A <project> -q <queue|reservation> -v CMD="...",SCIFM_ENV=env.sh jobs/polaris.pbs
+# ALCF Polaris (4x A100 per node).  qsub -A <project> -q <queue|reservation> -v CMD="...",SCIGLOT_ENV=env.sh jobs/polaris.pbs
 set -eo pipefail
 ulimit -c "${CORE_LIMIT:-0}"          # GPU faults otherwise drop multi-GB core files in the work dir
 cd "${PBS_O_WORKDIR:-.}"
-[ -n "${SCIFM_ENV:-}" ] && source "$SCIFM_ENV"
+[ -n "${SCIGLOT_ENV:-}" ] && source "$SCIGLOT_ENV"
 : "${CMD:?set CMD}"
 NNODES=$(sort -u "$PBS_NODEFILE" | wc -l); PPN=${PPN:-4}
 export WORLD_SIZE=$((NNODES * PPN)) MASTER_ADDR=$(head -n1 "$PBS_NODEFILE") MASTER_PORT=${MASTER_PORT:-29511}

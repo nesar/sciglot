@@ -3,7 +3,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "scifm"
+name = "sciglot"
 version = "0.1.0"
 description = "Schema-driven multimodal scientific foundation models and vision-language models (masked pre-training, LM bridging, SFT, GRPO)"
 readme = "README.md"
@@ -18,16 +18,16 @@ dependencies = ["numpy>=1.24", "pyyaml>=6"]
 vlm = ["transformers>=4.45", "safetensors>=0.4", "pillow>=10"]
 io = ["h5py>=3", "pyarrow>=12", "pandas>=2"]
 dev = ["pytest>=7"]
-all = ["scifm[vlm,io,dev]"]
+all = ["sciglot[vlm,io,dev]"]
 
 [project.scripts]
-scifm = "scifm.cli:main"
+sciglot = "sciglot.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-scifm = ["configs/*.yaml"]
+sciglot = ["configs/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

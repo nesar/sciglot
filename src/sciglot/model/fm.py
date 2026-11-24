@@ -1,6 +1,6 @@
 """Masked multimodal foundation model, assembled from a Schema.
 
-All visible modalities are tokenised (scifm.model.tokenizers) into one fixed-length sequence; hidden tokens
+All visible modalities are tokenised (sciglot.model.tokenizers) into one fixed-length sequence; hidden tokens
 (masked for training, withheld by a preset, or entirely missing) are replaced by learned mask vectors; a transformer
 encoder mixes everything; per-modality heads reconstruct. Training = masked multimodal modelling with a configurable
 curriculum (``MaskingConfig``). At inference, ``predict(batch, preset)`` reconstructs everything that was not shown —

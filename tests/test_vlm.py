@@ -1,10 +1,10 @@
 import torch
 import yaml
 
-from scifm.model.fm import FMConfig, FoundationModel
-from scifm.vlm import grpo as G
-from scifm.vlm import train as T
-from scifm.vlm.model import VLM
+from sciglot.model.fm import FMConfig, FoundationModel
+from sciglot.vlm import grpo as G
+from sciglot.vlm import train as T
+from sciglot.vlm.model import VLM
 
 from conftest import TASKS
 

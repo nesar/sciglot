@@ -16,7 +16,7 @@ A schema is plain YAML, e.g.
       observation_spec_z: {sed: all, phot: all, scalars: [redshift]}
 
 Modality fields
-    type      sequence | scalars | categorical | set | image   (see scifm.model.tokenizers; extensible)
+    type      sequence | scalars | categorical | set | image   (see sciglot.model.tokenizers; extensible)
     role      both (default: model input and reconstruction target) | input | target | aux
               aux modalities are stored for facts/text only and never shown to the model
     norm      zscore (default) | log_zscore | robust | none | asinh

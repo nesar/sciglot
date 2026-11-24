@@ -1,6 +1,6 @@
-# scifm — multimodal scientific foundation models and science-language models
+# sciglot — multimodal scientific foundation models and science-language models
 
-`scifm` turns any dataset of per-object multimodal records — simulations, observations, collider events, lab
+`sciglot` turns any dataset of per-object multimodal records — simulations, observations, collider events, lab
 measurements — into
 
 1. **a foundation model**: a masked multimodal transformer pre-trained to reconstruct any modality from any other
@@ -27,15 +27,15 @@ language-model part).
 
 | concept | where | what |
 |---|---|---|
-| **Schema** | `scifm/schema.py` | modalities with a *type*, *role*, normalisation; named **presets** = "what is shown" conditions |
-| **Modality types** | `scifm/model/tokenizers.py` | `sequence` (spectra, light curves, waveforms, histories), `scalars`, `categorical`, `set` (particles, hits, stars — ordered or permutation-invariant with anchor features), `image` |
+| **Schema** | `sciglot/schema.py` | modalities with a *type*, *role*, normalisation; named **presets** = "what is shown" conditions |
+| **Modality types** | `sciglot/model/tokenizers.py` | `sequence` (spectra, light curves, waveforms, histories), `scalars`, `categorical`, `set` (particles, hits, stars — ordered or permutation-invariant with anchor features), `image` |
 | **Roles** | schema | `both` (input + reconstruction target), `input`, `target` (never shown: labels/truth to infer), `aux` (facts only) |
-| **ArrayStore** | `scifm/data/store.py` | chunked, memory-mapped per-modality arrays + split + train-split normalisation stats; scales to 10⁸+ rows |
-| **Adapters** | `scifm/data/adapters` | `files` (npy/npz/HDF5/Parquet/CSV, no code) or your own registered adapter; split by random / column / **group hash** (sky patch, run, simulation box) |
-| **FoundationModel** | `scifm/model/fm.py` | one token sequence over all modalities; masking curriculum = presets + modality dropout + token masking |
-| **TaskSet** | `scifm/text/tasks.py` | Q/A templates with typed fields (`{z:.3f}` numeric, `{state}` categorical), derived facts (bins, expressions), conditional answer variants; parsers are generated from the templates |
-| **VLM** | `scifm/vlm/model.py` | lanes (`fm`, `vision`) → projectors (`mlp` or `resampler`) → any HF causal LM; LoRA built in |
-| **Training** | `scifm/train/pretrain.py`, `scifm/vlm/{train,grpo}.py` | DDP on torchrun / mpiexec (Aurora PALS, MPICH, OpenMPI) / SLURM; XPU, CUDA, MPS, CPU |
+| **ArrayStore** | `sciglot/data/store.py` | chunked, memory-mapped per-modality arrays + split + train-split normalisation stats; scales to 10⁸+ rows |
+| **Adapters** | `sciglot/data/adapters` | `files` (npy/npz/HDF5/Parquet/CSV, no code) or your own registered adapter; split by random / column / **group hash** (sky patch, run, simulation box) |
+| **FoundationModel** | `sciglot/model/fm.py` | one token sequence over all modalities; masking curriculum = presets + modality dropout + token masking |
+| **TaskSet** | `sciglot/text/tasks.py` | Q/A templates with typed fields (`{z:.3f}` numeric, `{state}` categorical), derived facts (bins, expressions), conditional answer variants; parsers are generated from the templates |
+| **VLM** | `sciglot/vlm/model.py` | lanes (`fm`, `vision`) → projectors (`mlp` or `resampler`) → any HF causal LM; LoRA built in |
+| **Training** | `sciglot/train/pretrain.py`, `sciglot/vlm/{train,grpo}.py` | DDP on torchrun / mpiexec (Aurora PALS, MPICH, OpenMPI) / SLURM; XPU, CUDA, MPS, CPU |
 
 ## Install
 
@@ -49,20 +49,20 @@ pytest -q                             # CPU tests: every modality type, store, F
 ## Quick start (your own data, no code)
 
 ```bash
-scifm ingest --adapter files --config ingest.yaml     # -> ArrayStore (schema inline or schema.yaml)
-scifm inspect /path/to/store
-scifm pretrain  --config pretrain.yaml                # or: mpiexec -n 12 ... (jobs/aurora.pbs, jobs/slurm.sbatch)
-scifm eval-fm   --ckpt run/ckpt_best.pt --store /path/to/store --preset observation --targets targets.yaml
-scifm train-vlm --config vlm.yaml                                   # stage 1: projectors
-scifm train-vlm --config vlm.yaml train.stage=sft train.init_from=align/final out=sft      # stage 2: + LoRA
-scifm grpo      --config vlm.yaml train.init_from=sft/final out=grpo                       # stage 3: RL, verifiable rewards
-scifm eval-vlm  --config vlm.yaml --ckpt grpo/final --regime obs
-scifm ask       --config vlm.yaml --ckpt grpo/final --row 123 --question "What is the redshift of this galaxy?"
+sciglot ingest --adapter files --config ingest.yaml     # -> ArrayStore (schema inline or schema.yaml)
+sciglot inspect /path/to/store
+sciglot pretrain  --config pretrain.yaml                # or: mpiexec -n 12 ... (jobs/aurora.pbs, jobs/slurm.sbatch)
+sciglot eval-fm   --ckpt run/ckpt_best.pt --store /path/to/store --preset observation --targets targets.yaml
+sciglot train-vlm --config vlm.yaml                                   # stage 1: projectors
+sciglot train-vlm --config vlm.yaml train.stage=sft train.init_from=align/final out=sft      # stage 2: + LoRA
+sciglot grpo      --config vlm.yaml train.init_from=sft/final out=grpo                       # stage 3: RL, verifiable rewards
+sciglot eval-vlm  --config vlm.yaml --ckpt grpo/final --regime obs
+sciglot ask       --config vlm.yaml --ckpt grpo/final --row 123 --question "What is the redshift of this galaxy?"
 ```
 
 Any config key can be overridden on the command line with dotted paths (`train.steps=100 lanes.0.projector=resampler`).
 Config strings expand environment variables, `${VAR}` (required) or `${VAR:-default}`, so committed configs carry no
-site paths (the examples write under `${SCIFM_WORK:-runs}`; quote such values inside `[...]` / `{...}`).
+site paths (the examples write under `${SCIGLOT_WORK:-runs}`; quote such values inside `[...]` / `{...}`).
 
 ## Examples
 
@@ -82,10 +82,10 @@ site paths (the examples write under `${SCIFM_WORK:-runs}`; quote such values in
 * **Rewards** — `@REWARDS.register(name)` (e.g. interval scores, physical-consistency checks) and weight them in `grpo.rewards`.
 * **Metrics** — `@METRICS.register(name)`.
 * **Vision preprocessing** — `@IMAGE_TRANSFORMS.register(name)` maps raw image arrays to RGB for pretrained towers.
-* Plugins load via `plugins:` lists in schemas/configs, `--plugins` on the CLI, or the `scifm.plugins` entry-point group.
+* Plugins load via `plugins:` lists in schemas/configs, `--plugins` on the CLI, or the `sciglot.plugins` entry-point group.
 
 ## Relation to PRISM
-scifm re-implements, standalone and dataset-agnostic, the pieces of the AI-ModCon PRISM workflow used in the
+sciglot re-implements, standalone and dataset-agnostic, the pieces of the AI-ModCon PRISM workflow used in the
 GM-hackathon SuperMock project (mid-fusion encoder → projector → LLM; projector alignment → SFT → GRPO), plus the
 foundation-model pre-training PRISM does not provide. It does not import PRISM.
 

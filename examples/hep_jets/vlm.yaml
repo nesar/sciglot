@@ -1,7 +1,7 @@
 # Jet "science-language model": frozen jet FM -> resampler -> Qwen3-0.6B (CPU smoke settings).
-#   scifm train-vlm --config vlm.yaml                                   (align: projector + lane markers)
-#   scifm eval-vlm  --config vlm.yaml --ckpt runs/vlm_align/final --regime constituents --n-rows 4
-#   scifm grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_align/final
+#   sciglot train-vlm --config vlm.yaml                                   (align: projector + lane markers)
+#   sciglot eval-vlm  --config vlm.yaml --ckpt runs/vlm_align/final --regime constituents --n-rows 4
+#   sciglot grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_align/final
 # Downloads Qwen/Qwen3-0.6B from the HF Hub (on offline nodes, pre-download it into $HF_HOME).
 store: runs/store
 tasks: tasks.yaml

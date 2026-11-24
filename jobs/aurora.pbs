@@ -1,21 +1,21 @@
 #!/bin/bash -l
-#PBS -N scifm
+#PBS -N sciglot
 #PBS -l select=1
 #PBS -l walltime=01:00:00
 #PBS -l filesystems=home:flare
 #PBS -k doe
 #PBS -j oe
 #
-# Run any scifm command data-parallel on Aurora (Intel GPU Max: 12 tiles per node, one rank per tile).
-#   qsub -A <project> -q <queue> -v CMD="scifm pretrain --config examples/supermock/pretrain.yaml",SCIFM_ENV=/path/to/env.sh jobs/aurora.pbs
+# Run any sciglot command data-parallel on Aurora (Intel GPU Max: 12 tiles per node, one rank per tile).
+#   qsub -A <project> -q <queue> -v CMD="sciglot pretrain --config examples/supermock/pretrain.yaml",SCIGLOT_ENV=/path/to/env.sh jobs/aurora.pbs
 #   multi-node: -l select=N (ranks = 12 * N; MASTER_ADDR = first host)
-# SCIFM_ENV: a script that loads modules + activates the Python environment (torch with XPU, scifm installed).
+# SCIGLOT_ENV: a script that loads modules + activates the Python environment (torch with XPU, sciglot installed).
 set -eo pipefail
 ulimit -c "${CORE_LIMIT:-0}"          # GPU faults otherwise drop multi-GB core files in the work dir
 cd "${PBS_O_WORKDIR:-.}"
-[ -n "${SCIFM_ENV:-}" ] && source "$SCIFM_ENV"
+[ -n "${SCIGLOT_ENV:-}" ] && source "$SCIGLOT_ENV"
 export HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-1}   # compute nodes have no internet: pre-download models into $HF_HOME
-: "${CMD:?set CMD, e.g. -v CMD='scifm pretrain --config cfg.yaml'}"
+: "${CMD:?set CMD, e.g. -v CMD='sciglot pretrain --config cfg.yaml'}"
 NNODES=$(sort -u "${PBS_NODEFILE:-/dev/null}" 2>/dev/null | wc -l); NNODES=${NNODES:-1}; [ "$NNODES" -ge 1 ] || NNODES=1
 PPN=${PPN:-12}
 export WORLD_SIZE=$((NNODES * PPN))
@@ -23,7 +23,7 @@ export MASTER_ADDR=$(head -n1 "${PBS_NODEFILE:-/dev/null}" 2>/dev/null || hostna
 export MASTER_PORT=${MASTER_PORT:-$((20000 + RANDOM % 20000))}
 export CCL_PROCESS_LAUNCHER=none CCL_ATL_TRANSPORT=ofi ZE_FLAT_DEVICE_HIERARCHY=FLAT
 export PYTHONUNBUFFERED=1 PYTHONWARNINGS=ignore TMPDIR=/tmp
-echo "[scifm] nodes=$NNODES ranks=$WORLD_SIZE master=$MASTER_ADDR cmd: $CMD"
+echo "[sciglot] nodes=$NNODES ranks=$WORLD_SIZE master=$MASTER_ADDR cmd: $CMD"
 if [ "$WORLD_SIZE" = 1 ]; then
   export ZE_AFFINITY_MASK=0; eval "$CMD"
 else

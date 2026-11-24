@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from scifm.data.store import StoreWriter
-from scifm.schema import Schema
+from sciglot.data.store import StoreWriter
+from sciglot.schema import Schema
 
 SCHEMA = {
     "name": "toy",

@@ -13,7 +13,7 @@ import json
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
 
-from scifm import ArrayStore
+from sciglot import ArrayStore
 
 FREQ = 1 / np.exp(np.linspace(np.log(1.2), np.log(50), 600))
 

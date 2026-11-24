@@ -1,7 +1,7 @@
 """Mid-fusion vision-/science-language model: encoder lanes -> projectors -> any Hugging Face causal LM.
 
     lanes:
-      - {name: obs,  kind: fm,     fm_ckpt: /path/ckpt_best.pt, projector: mlp}            # scifm FoundationModel
+      - {name: obs,  kind: fm,     fm_ckpt: /path/ckpt_best.pt, projector: mlp}            # sciglot FoundationModel
       - {name: img,  kind: vision, modality: stamp, model_id: google/siglip2-base-patch16-224,
          transform: asinh_rgb, projector: mlp}                                              # pretrained vision tower
     llm: {model_id: allenai/OLMo-1B-0724-hf, dtype: bfloat16}

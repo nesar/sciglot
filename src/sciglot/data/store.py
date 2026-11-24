@@ -1,12 +1,12 @@
 """ArrayStore: a dataset-agnostic, chunked, memory-mappable on-disk format.
 
     <root>/
-      schema.yaml            the dataset schema (scifm.schema)
+      schema.yaml            the dataset schema (sciglot.schema)
       store.json             {n, chunks: [rows per chunk], created, source, ...}
       split.npy              (N,) int8   0 train, 1 val, 2 test (any integer scheme works; names in store.json)
       ids.npy                (N,) int64  original record ids
       <modality>/part-00000.npy ...      (rows, *feature_shape) per chunk (float32/float16/int32)
-      stats.json             normalisation statistics (fit on the train split; scifm.data.normalize)
+      stats.json             normalisation statistics (fit on the train split; sciglot.data.normalize)
 
 Writers append records in chunks of any size, so very large datasets (hundreds of millions of rows) are written
 and read without ever being fully in memory. Readers memory-map every chunk and gather rows with ``take``.
@@ -55,7 +55,7 @@ class StoreWriter:
                 if over.any():
                     self.meta.setdefault("clipped", {}).setdefault(name, 0)
                     self.meta["clipped"][name] += int(over.sum())
-                    print(f"[scifm] {name}: {int(over.sum())} values exceed {dt} range in chunk {k}; clipped to +-{lim:g}")
+                    print(f"[sciglot] {name}: {int(over.sum())} values exceed {dt} range in chunk {k}; clipped to +-{lim:g}")
                     a = np.clip(a, -lim, lim)
             np.save(self.root / name / f"part-{k:05d}.npy", a.astype(dt, copy=False))
         self.chunks.append(n)

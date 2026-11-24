@@ -1,4 +1,4 @@
-# scifm pretrain --config pretrain.yaml        (CPU: SCIFM_DEVICE=cpu, ~1500 steps in a few minutes)
+# sciglot pretrain --config pretrain.yaml        (CPU: SCIGLOT_DEVICE=cpu, ~1500 steps in a few minutes)
 store: runs/store
 out: runs/fm
 model: {d_model: 128, n_layers: 4, n_heads: 4}

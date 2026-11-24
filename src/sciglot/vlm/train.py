@@ -1,13 +1,13 @@
 """Supervised VLM training: stage `align` (projectors + lane markers) or `sft` (+ LoRA), data-parallel.
 
-    scifm train-vlm --config vlm.yaml [train.stage=sft train.init_from=<align run>/final ...]
+    sciglot train-vlm --config vlm.yaml [train.stage=sft train.init_from=<align run>/final ...]
 
 Config:
     store: <ArrayStore>          tasks: <tasks.yaml>          out: <run dir>
     llm:   {model_id: ..., dtype: bfloat16}
-    lanes: [...]                 (scifm.vlm.model)
+    lanes: [...]                 (sciglot.vlm.model)
     lora:  {r: 16, alpha: 32}    (sft / grpo only)
-    regimes: [...]               (scifm.vlm.data)
+    regimes: [...]               (sciglot.vlm.data)
     train: {stage: align, steps: 3000, batch: 16, lr: 1.0e-3, warmup: 100, init_from: null, save_every: 1000, seed: 0}
     eval:  {regime: obs, n_rows: 300, max_new_tokens: 64}
 """
@@ -61,7 +61,7 @@ def run(cfg: dict) -> dict:
     params = [p for p in model.parameters() if p.requires_grad]
     if info.main:
         (out / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
-        print(f"[scifm] VLM stage={tc['stage']} llm={cfg['llm']['model_id']} lanes={list(model.lanes)} "
+        print(f"[sciglot] VLM stage={tc['stage']} llm={cfg['llm']['model_id']} lanes={list(model.lanes)} "
               f"trainable={sum(p.numel() for p in params)/1e6:.2f}M lora_layers={model.n_lora} world={info.world}", flush=True)
     net = torch.nn.parallel.DistributedDataParallel(model, find_unused_parameters=True) if info.world > 1 else model
     opt = torch.optim.AdamW(params, lr=tc["lr"], weight_decay=tc["weight_decay"])
@@ -72,7 +72,7 @@ def run(cfg: dict) -> dict:
     for step in range(1, tc["steps"] + 1):
         model.train()
         batch = data.build(data.sample_items(tc["batch"]), model.encode_text, info.device)
-        if os.environ.get("SCIFM_DEBUG_BATCHES") and info.main:
+        if os.environ.get("SCIGLOT_DEBUG_BATCHES") and info.main:
             lens = [len(p) + len(a) for p, a in zip(batch["prompt_ids"], batch["answer_ids"])]
             print(f"[debug] step {step} text_lens={lens} items={batch['items']} shown={ {k: sum(v) for k, v in batch['shown'].items()} }", flush=True)
         with D.autocast(info.device):
@@ -85,7 +85,7 @@ def run(cfg: dict) -> dict:
         else:
             skipped += 1
             if info.main:
-                print(f"[scifm] step {step}: non-finite gradients, update skipped (total {skipped})", flush=True)
+                print(f"[sciglot] step {step}: non-finite gradients, update skipped (total {skipped})", flush=True)
         sched.step()
         if info.main and (step % tc["log_every"] == 0 or step == 1):
             rec = {"step": step, "loss": loss.item(), "lr": sched.get_last_lr()[0], "elapsed_s": round(time.time() - t0, 1)}

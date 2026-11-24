@@ -1,14 +1,14 @@
 """GRPO (group-relative policy optimisation) with verifiable, task-defined rewards.
 
-    scifm grpo --config vlm.yaml train.init_from=<sft run>/final
+    sciglot grpo --config vlm.yaml train.init_from=<sft run>/final
 
-For each prompt, sample G completions; reward each with scifm.text.scoring.reward (format + accuracy by default,
+For each prompt, sample G completions; reward each with sciglot.text.scoring.reward (format + accuracy by default,
 any REWARDS-registered function can be weighted in); advantage = (r - mean_group) / (std_group + eps);
 loss = - mean_tokens(A * log pi(token)) + beta * KL(pi || pi_ref)   (k3 estimator, per token).
 The reference policy is the starting checkpoint's trainable weights (LoRA + projectors), swapped in for the
 reference forward pass, so no second copy of the language model is needed. One on-policy update per batch.
 
-Config (in addition to scifm.vlm.train):
+Config (in addition to sciglot.vlm.train):
     grpo: {group: 8, prompts: 8, temperature: 0.8, top_p: 0.95, max_new_tokens: 64, beta: 0.04,
            rewards: {format: 0.2, accuracy: 0.8}, steps: 1000, lr: 5.0e-6, save_every: 200}
 """
@@ -43,7 +43,7 @@ def run(cfg: dict) -> dict:
     ref = {n: p.detach().clone() for n, p in model.named_parameters() if p.requires_grad}
     if info.main:
         (out / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
-        print(f"[scifm] GRPO group={g['group']} prompts/rank={g['prompts']} trainable={sum(p.numel() for p in params)/1e6:.2f}M "
+        print(f"[sciglot] GRPO group={g['group']} prompts/rank={g['prompts']} trainable={sum(p.numel() for p in params)/1e6:.2f}M "
               f"world={info.world}", flush=True)
     net = torch.nn.parallel.DistributedDataParallel(model, find_unused_parameters=True) if info.world > 1 else model
     opt = torch.optim.AdamW(params, lr=g["lr"], weight_decay=0.0)

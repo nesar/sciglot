@@ -3,7 +3,7 @@
 Rank/size/local-rank are read from, in order: torchrun (RANK/WORLD_SIZE/LOCAL_RANK), Aurora PALS
 (PALS_RANKID/PALS_LOCAL_RANKID), PMI (PMI_RANK/PMI_SIZE), OpenMPI (OMPI_COMM_WORLD_*), SLURM (SLURM_PROCID/...).
 WORLD_SIZE may also be exported by the job script (PALS does not export a size variable).
-Device: xpu > cuda > mps > cpu (override with SCIFM_DEVICE). Backend: xccl / nccl / gloo.
+Device: xpu > cuda > mps > cpu (override with SCIGLOT_DEVICE). Backend: xccl / nccl / gloo.
 MASTER_ADDR defaults to this host (single node); multi-node jobs must export it (see jobs/).
 """
 
@@ -37,7 +37,7 @@ class DistInfo:
 
 
 def pick_device(local_rank: int = 0) -> torch.device:
-    want = os.environ.get("SCIFM_DEVICE")
+    want = os.environ.get("SCIGLOT_DEVICE")
     if want:
         return torch.device(want)
     if hasattr(torch, "xpu") and torch.xpu.is_available():

@@ -2,14 +2,14 @@ import numpy as np
 import torch
 import yaml
 
-from scifm.data.dataset import InMemory, apply_preset, batch_from_store
-from scifm.data.normalize import Normalizer
-from scifm.model.fm import FMConfig, FoundationModel, MaskingConfig
-from scifm.model.tokenizers import build_tokenizer
-from scifm.text.facts import FactsProvider
-from scifm.text.scoring import reward, score_records
-from scifm.text.tasks import TaskSet
-from scifm.train.evaluate import evaluate
+from sciglot.data.dataset import InMemory, apply_preset, batch_from_store
+from sciglot.data.normalize import Normalizer
+from sciglot.model.fm import FMConfig, FoundationModel, MaskingConfig
+from sciglot.model.tokenizers import build_tokenizer
+from sciglot.text.facts import FactsProvider
+from sciglot.text.scoring import reward, score_records
+from sciglot.text.tasks import TaskSet
+from sciglot.train.evaluate import evaluate
 
 from conftest import TASKS
 
@@ -104,8 +104,8 @@ def test_predict_passes_shown_features_through(toy_store):
 
 
 def test_writer_clips_dtype_overflow(tmp_path):
-    from scifm.data.store import StoreWriter
-    from scifm.schema import Schema
+    from sciglot.data.store import StoreWriter
+    from sciglot.schema import Schema
     schema = Schema.from_dict({"name": "clip", "modalities": {
         "img": {"type": "image", "shape": [1, 4, 4], "patch": 2, "dtype": "float16", "norm": "none"}}})
     w = StoreWriter(tmp_path / "s", schema)
@@ -121,13 +121,13 @@ def test_writer_clips_dtype_overflow(tmp_path):
 
 def test_config_env_expansion(tmp_path, monkeypatch):
     import pytest
-    from scifm.cli import load_config
+    from sciglot.cli import load_config
     p = tmp_path / "c.yaml"
-    p.write_text("store: ${SCIFM_T_WORK:-runs}/store\nsrc: ${SCIFM_T_SRC}\nn: 3\nl: [\"${SCIFM_T_SRC}/a\"]\n")
-    monkeypatch.delenv("SCIFM_T_WORK", raising=False)
-    monkeypatch.setenv("SCIFM_T_SRC", "/data")
-    c = load_config(str(p), ["out=${SCIFM_T_WORK:-w}/fm"])
+    p.write_text("store: ${SCIGLOT_T_WORK:-runs}/store\nsrc: ${SCIGLOT_T_SRC}\nn: 3\nl: [\"${SCIGLOT_T_SRC}/a\"]\n")
+    monkeypatch.delenv("SCIGLOT_T_WORK", raising=False)
+    monkeypatch.setenv("SCIGLOT_T_SRC", "/data")
+    c = load_config(str(p), ["out=${SCIGLOT_T_WORK:-w}/fm"])
     assert c == {"store": "runs/store", "src": "/data", "n": 3, "l": ["/data/a"], "out": "w/fm"}
-    monkeypatch.delenv("SCIFM_T_SRC")
-    with pytest.raises(KeyError, match="SCIFM_T_SRC"):
+    monkeypatch.delenv("SCIGLOT_T_SRC")
+    with pytest.raises(KeyError, match="SCIGLOT_T_SRC"):
         load_config(str(p), [])

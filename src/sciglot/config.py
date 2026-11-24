@@ -2,9 +2,9 @@
 
 Strings may contain ``${VAR}`` (required) or ``${VAR:-default}``; this keeps site paths out of committed configs:
 
-    store: ${SCIFM_WORK:-runs}/supermock/store
+    store: ${SCIGLOT_WORK:-runs}/supermock/store
     source: ${SUPERMOCK_DATA}
-    lanes: [{name: fm, fm_ckpt: "${SCIFM_WORK:-runs}/fm/ckpt_best.pt"}]   # quote inside [...] / {...}
+    lanes: [{name: fm, fm_ckpt: "${SCIGLOT_WORK:-runs}/fm/ckpt_best.pt"}]   # quote inside [...] / {...}
 """
 
 from __future__ import annotations

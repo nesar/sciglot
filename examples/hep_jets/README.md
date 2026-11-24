@@ -1,6 +1,6 @@
-# hep_jets: boosted-jet tagging with scifm (particle sets)
+# hep_jets: boosted-jet tagging with sciglot (particle sets)
 
-This example shows that scifm is not tied to galaxies. It uses only the public API and YAML configs, with
+This example shows that sciglot is not tied to galaxies. It uses only the public API and YAML configs, with
 no custom adapter or plugin code. The data are synthetic boosted jets in three classes: QCD (1-prong),
 W → qq (2-prong) and top → bW → bqq (3-prong). Each jet is stored as up to 64 pT-ordered constituents.
 
@@ -30,24 +30,24 @@ W → qq (2-prong) and top → bW → bqq (3-prong). Each jet is stored as up to
 
 ## Commands
 ```bash
-# activate an environment with torch + scifm; set HF_HOME if Qwen/Qwen3-0.6B is cached elsewhere
+# activate an environment with torch + sciglot; set HF_HOME if Qwen/Qwen3-0.6B is cached elsewhere
 cd examples/hep_jets
-export SCIFM_DEVICE=cpu OMP_NUM_THREADS=16
+export SCIGLOT_DEVICE=cpu OMP_NUM_THREADS=16
 python make_jets.py --n 30000 --out data
-scifm ingest --adapter files --config ingest.yaml           # -> runs/store (24k / 3.0k / 3.1k jets)
-scifm pretrain --config pretrain.yaml                       # -> runs/fm/{ckpt_best.pt, eval_test.json}
-scifm eval-fm --ckpt runs/fm/ckpt_best.pt --store runs/store --preset with_pileup --targets targets.yaml
+sciglot ingest --adapter files --config ingest.yaml           # -> runs/store (24k / 3.0k / 3.1k jets)
+sciglot pretrain --config pretrain.yaml                       # -> runs/fm/{ckpt_best.pt, eval_test.json}
+sciglot eval-fm --ckpt runs/fm/ckpt_best.pt --store runs/store --preset with_pileup --targets targets.yaml
 python baseline.py runs/store
-scifm train-vlm --config vlm.yaml                           # align, 200 steps
-scifm eval-vlm  --config vlm.yaml --ckpt runs/vlm_align/final --regime constituents --n-rows 5
-scifm grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_align/final grpo.steps=3
+sciglot train-vlm --config vlm.yaml                           # align, 200 steps
+sciglot eval-vlm  --config vlm.yaml --ckpt runs/vlm_align/final --regime constituents --n-rows 5
+sciglot grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_align/final grpo.steps=3
 # or simply: ./run_all.sh
 ```
 All config paths are relative to the current directory, so run the commands from this directory.
 
 ## Results (CPU login node, 16 threads, test split = 3,080 jets)
 
-| `constituents_only` (FM sees only the 64 particles) | scifm FM (0.8M params, 1500 steps) | baseline |
+| `constituents_only` (FM sees only the 64 particles) | sciglot FM (0.8M params, 1500 steps) | baseline |
 |---|---|---|
 | jet_class accuracy | **0.982** | majority 0.384; GBDT on all 6 jet scalars* 0.978 |
 | jet mass MAE [GeV] | **4.23** (median rel 3.4%) | train mean 41.2; GBDT on the other 5 scalars 8.06 |

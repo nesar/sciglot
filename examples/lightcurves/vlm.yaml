@@ -1,7 +1,7 @@
 # Light-curve "science-language model": frozen light-curve FM -> MLP projector -> Qwen3-0.6B (CPU smoke settings).
-#   scifm train-vlm --config vlm.yaml
-#   scifm eval-vlm  --config vlm.yaml --ckpt runs/vlm_align/final --regime lc_only --n-rows 5
-#   scifm grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_align/final
+#   sciglot train-vlm --config vlm.yaml
+#   sciglot eval-vlm  --config vlm.yaml --ckpt runs/vlm_align/final --regime lc_only --n-rows 5
+#   sciglot grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_align/final
 store: runs/store
 tasks: tasks.yaml
 out: runs/vlm_align

@@ -1,4 +1,4 @@
-# scifm ingest --adapter files --config ingest.yaml      (run from this directory; paths are relative to CWD)
+# sciglot ingest --adapter files --config ingest.yaml      (run from this directory; paths are relative to CWD)
 adapter: files
 schema: schema.yaml
 out: runs/store
@@ -11,5 +11,5 @@ sources:
   cls:   {path: data/catalog.parquet, columns: [var_class], dtype: int}
   extra: {path: data/catalog.parquet, columns: [snr, noise]}
 ids: {path: data/catalog.parquet, columns: [source_id]}
-# (scifm salts the split's random stream, so reusing the generator's seed no longer correlates split and class.)
+# (sciglot salts the split's random stream, so reusing the generator's seed no longer correlates split and class.)
 split: {kind: random, fractions: [0.8, 0.1, 0.1], seed: 2024}

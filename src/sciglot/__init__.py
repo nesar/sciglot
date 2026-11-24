@@ -1,4 +1,4 @@
-"""scifm: schema-driven multimodal scientific foundation models and science-language models.
+"""sciglot: schema-driven multimodal scientific foundation models and science-language models.
 
     schema (YAML)  ->  ArrayStore  ->  FoundationModel (masked multimodal pre-training)
                                    ->  TaskSet (YAML Q/A templates, parsers, metrics, rewards)

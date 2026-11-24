@@ -1,4 +1,4 @@
-# scifm ingest --adapter files --config ingest.yaml      (run from this directory; paths are relative to CWD)
+# sciglot ingest --adapter files --config ingest.yaml      (run from this directory; paths are relative to CWD)
 adapter: files
 schema: schema.yaml
 out: runs/store

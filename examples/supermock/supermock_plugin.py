@@ -1,6 +1,6 @@
-"""SuperMock v3 plugin for scifm: adapter, derived facts, and the cutout image transform.
+"""SuperMock v3 plugin for sciglot: adapter, derived facts, and the cutout image transform.
 
-    scifm ingest --adapter supermock --config ingest.yaml --plugins examples/supermock/supermock_plugin.py
+    sciglot ingest --adapter supermock --config ingest.yaml --plugins examples/supermock/supermock_plugin.py
 
 Reads the viewer's detail shards (github.com/nesar/supermock3d data/details/*.bin), decodes the uint16 blocks,
 and writes an ArrayStore with modalities
@@ -20,9 +20,9 @@ from pathlib import Path
 
 import numpy as np
 
-from scifm.data.store import StoreWriter
-from scifm.registry import ADAPTERS, FACT_HOOKS, IMAGE_TRANSFORMS
-from scifm.schema import Schema
+from sciglot.data.store import StoreWriter
+from sciglot.registry import ADAPTERS, FACT_HOOKS, IMAGE_TRANSFORMS
+from sciglot.schema import Schema
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))

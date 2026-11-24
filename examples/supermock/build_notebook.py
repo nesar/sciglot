@@ -1,4 +1,4 @@
-"""Build examples/supermock/supermock_walkthrough.ipynb (python build_notebook.py). Kernel: an env with torch + scifm."""
+"""Build examples/supermock/supermock_walkthrough.ipynb (python build_notebook.py). Kernel: an env with torch + sciglot."""
 
 from pathlib import Path
 
@@ -6,31 +6,31 @@ import nbformat as nbf
 
 md, code = nbf.v4.new_markdown_cell, nbf.v4.new_code_cell
 cells = [
-md("""# scifm walkthrough — SuperMock galaxies
+md("""# sciglot walkthrough — SuperMock galaxies
 
-Everything here uses only the `scifm` package API; the dataset-specific parts are the YAML files in this folder and
+Everything here uses only the `sciglot` package API; the dataset-specific parts are the YAML files in this folder and
 `supermock_plugin.py` (adapter + derived facts + cutout colour transform).
 
 1. **Data** — the ArrayStore, its schema and presets.
 2. **Foundation model** — what it infers from observables, and from the cutout alone.
 3. **Language model** — ask the trained VLM about held-out galaxies, score its answers, compare the training stages.
 
-Training ran as batch jobs (`run_all.sh`): `scifm pretrain` → `scifm train-vlm` (align) → `train-vlm train.stage=sft` → `scifm grpo`.
+Training ran as batch jobs (`run_all.sh`): `sciglot pretrain` → `sciglot train-vlm` (align) → `train-vlm train.stage=sft` → `sciglot grpo`.
 Generation cells need a GPU/XPU (compute node); the rest runs anywhere."""),
 code("""import json, os, sys
 from pathlib import Path
 import numpy as np, torch, yaml, matplotlib.pyplot as plt
 
-# Run from examples/supermock (or the package root). Paths come from $SCIFM_WORK (default runs/) as in run_all.sh;
+# Run from examples/supermock (or the package root). Paths come from $SCIGLOT_WORK (default runs/) as in run_all.sh;
 # set HF_HOME / HF_HUB_OFFLINE=1 in the kernel's environment if the node is offline.
 HERE = Path.cwd() if (Path.cwd() / 'vlm.yaml').exists() else Path.cwd() / 'examples' / 'supermock'
 ROOT = HERE.parents[1]; os.chdir(ROOT); sys.path.insert(0, str(HERE))
-from scifm import ArrayStore, FoundationModel, TaskSet
-from scifm.registry import import_modules
-from scifm.train.dist import pick_device
-from scifm.train.evaluate import predict_rows, score_targets
+from sciglot import ArrayStore, FoundationModel, TaskSet
+from sciglot.registry import import_modules
+from sciglot.train.dist import pick_device
+from sciglot.train.evaluate import predict_rows, score_targets
 DEV = pick_device()
-from scifm.config import load_yaml
+from sciglot.config import load_yaml
 PRE = load_yaml(HERE / 'pretrain.yaml'); VLMCFG = load_yaml(HERE / 'vlm.yaml')
 store = ArrayStore(PRE['store']); import_modules(store.schema.plugins)
 CK = Path(VLMCFG['out']).parent
@@ -70,10 +70,10 @@ md("""## 3. Language model
 
 Load the latest stage available (GRPO > SFT > align) and ask about a held-out galaxy under different regimes
 (what the model is shown). Answers are parsed with the task templates and scored against the facts."""),
-code("""from scifm.vlm import train as T
-from scifm.vlm.data import QAData
-from scifm.vlm.evaluate import evaluate_vlm, eval_items, generate_answers
-from scifm.text.scoring import score_records
+code("""from sciglot.vlm import train as T
+from sciglot.vlm.data import QAData
+from sciglot.vlm.evaluate import evaluate_vlm, eval_items, generate_answers
+from sciglot.text.scoring import score_records
 stages = [s for s in ('grpo', 'sft', 'align') if (CK / f'vlm_{s}' / 'final' / 'trainable.safetensors').exists()]
 print('available stages:', stages)
 def load_stage(stage):

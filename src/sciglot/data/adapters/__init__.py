@@ -20,7 +20,7 @@ Generic ``files`` adapter (covers most datasets without code):
       seed: 0
 
 Custom adapters: subclass nothing — just register a function ``fn(cfg) -> ArrayStore`` (or an object with ``run``)
-under ``ADAPTERS`` and call ``scifm ingest --adapter <name> --config <yaml> --plugins my_module``.
+under ``ADAPTERS`` and call ``sciglot ingest --adapter <name> --config <yaml> --plugins my_module``.
 """
 
 from __future__ import annotations

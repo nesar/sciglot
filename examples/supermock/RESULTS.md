@@ -1,8 +1,8 @@
-# SuperMock results with scifm (2026-10-16, Aurora, 1 node = 12 tiles per stage)
+# SuperMock results with sciglot (2026-10-16, Aurora, 1 node = 12 tiles per stage)
 
 Held-out sky (RA wedge 0 = test for the FM; VLM evaluated on the val wedge); noiseless mock photometry/SEDs.
 
-## Foundation model (`scifm pretrain`, 8000 steps, 26 min incl. data loading; d=384, 8 layers, 168 tokens incl. cutout)
+## Foundation model (`sciglot pretrain`, 8000 steps, 26 min incl. data loading; d=384, 8 layers, 168 tokens incl. cutout)
 
 Test split, reconstruction heads, physical units:
 

@@ -13,7 +13,7 @@ import json
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 
-from scifm import ArrayStore
+from sciglot import ArrayStore
 
 
 def main():

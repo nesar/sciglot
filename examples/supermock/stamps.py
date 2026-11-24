@@ -138,14 +138,14 @@ def _work(rows):
 
 
 def main():
-    """python stamps.py --source $SUPERMOCK_DATA --out ${SCIFM_WORK:-runs}/supermock/stamps [--workers 64]
+    """python stamps.py --source $SUPERMOCK_DATA --out ${SCIGLOT_WORK:-runs}/supermock/stamps [--workers 64]
     -> stamps_f16.npy (N, 3, 64, 64) nJy/pixel (float16, clipped to its range) and morph.npy (N, 6)."""
     import argparse
     import os
     from multiprocessing import Pool
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default=os.environ.get("SUPERMOCK_DATA"))
-    ap.add_argument("--out", default=os.path.join(os.environ.get("SCIFM_WORK", "runs"), "supermock", "stamps"))
+    ap.add_argument("--out", default=os.path.join(os.environ.get("SCIGLOT_WORK", "runs"), "supermock", "stamps"))
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     ap.add_argument("--chunk", type=int, default=500)
     a = ap.parse_args()

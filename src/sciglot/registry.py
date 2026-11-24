@@ -2,8 +2,8 @@
 
 Extension points (all keyed by a short string used in YAML configs):
 
-    MODALITY_TYPES   name -> Tokenizer class          (scifm.model.tokenizers)
-    ADAPTERS         name -> Adapter class            (scifm.data.adapters)  raw data -> ArrayStore
+    MODALITY_TYPES   name -> Tokenizer class          (sciglot.model.tokenizers)
+    ADAPTERS         name -> Adapter class            (sciglot.data.adapters)  raw data -> ArrayStore
     FACT_HOOKS       name -> fn(raw_row, meta) -> dict  derived facts for text tasks
     REWARDS          name -> fn(parsed, facts, task) -> float in [0, 1]   (GRPO)
     METRICS          name -> fn(pred, true) -> float
@@ -11,11 +11,11 @@ Extension points (all keyed by a short string used in YAML configs):
 
 Register with a decorator, e.g.
 
-    from scifm.registry import FACT_HOOKS
+    from sciglot.registry import FACT_HOOKS
     @FACT_HOOKS.register("my_dataset")
     def derive(row, meta): return {"colour": row["g"] - row["r"]}
 
-External packages can also expose plugins through the ``scifm.plugins`` entry-point group
+External packages can also expose plugins through the ``sciglot.plugins`` entry-point group
 (each entry point is a module that registers things on import); ``load_plugins()`` imports them,
 and any config can list extra modules to import under ``plugins:``.
 """
@@ -81,7 +81,7 @@ def import_modules(modules: list[str] | None) -> None:
 def load_plugins() -> None:
     try:
         from importlib.metadata import entry_points
-        for ep in entry_points(group="scifm.plugins"):
+        for ep in entry_points(group="sciglot.plugins"):
             importlib.import_module(ep.value)
     except Exception:  # pragma: no cover - entry points are optional
         pass
