@@ -309,4 +309,9 @@ class VLM(nn.Module):
         missing, unexpected = m.load_state_dict(load_file(str(path / "trainable.safetensors")), strict=False)
         if unexpected:
             raise RuntimeError(f"checkpoint tensors not in model: {unexpected[:5]}")
+        # frozen LM / encoder weights are never saved, and LoRA may be new (align -> sft); projector and marker
+        # tensors must all be present, or the model would silently run with freshly initialised pieces
+        lost = [k for k in missing if k.startswith(("proj.", "markers."))]
+        if lost:
+            raise RuntimeError(f"{path}: checkpoint lacks {lost[:5]} (saved by an older sciglot? retrain this stage)")
         return m.to(device) if device else m

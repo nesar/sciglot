@@ -131,3 +131,29 @@ def test_config_env_expansion(tmp_path, monkeypatch):
     monkeypatch.delenv("SCIGLOT_T_SRC")
     with pytest.raises(KeyError, match="SCIGLOT_T_SRC"):
         load_config(str(p), [])
+
+
+def test_predict_hide_override(toy_store):
+    s = toy_store
+    m = FoundationModel(s.schema, FMConfig(d_model=32, n_layers=1, n_heads=4)).eval()
+    b = apply_preset(batch_from_store(s, np.arange(4), m.mods), s.schema, "observation")
+    hide = m.preset_hide(4, "cpu", "observation")
+    base = m.predict(b, hide=hide)
+    seen = torch.isfinite(b["curve"])                                     # observed entries pass through, gaps are filled
+    assert torch.equal(base["curve"][seen], b["curve"][seen]) and torch.isfinite(base["curve"]).all()
+    hide["curve"] = hide["curve"].clone(); hide["curve"][:, 1] = True     # inpaint patch 1 (samples 8-15)
+    out = m.predict(b, hide=hide)
+    assert torch.isfinite(out["curve"][:, 8:16]).all()
+    ok = torch.isfinite(b["curve"][:, 8:16])
+    assert not torch.equal(out["curve"][:, 8:16][ok], b["curve"][:, 8:16][ok])
+    assert torch.equal(out["curve"][:, 16:][seen[:, 16:]], b["curve"][:, 16:][seen[:, 16:]])
+
+
+def test_plugin_path_fallback(tmp_path, monkeypatch):
+    from sciglot.registry import import_modules
+    (tmp_path / "examples" / "x").mkdir(parents=True)
+    (tmp_path / "examples" / "x" / "moved_plugin_abc.py").write_text("LOADED = True\n")
+    monkeypatch.chdir(tmp_path)
+    import_modules(["/nonexistent/old/checkout/examples/x/moved_plugin_abc.py"])
+    import sys
+    assert sys.modules["moved_plugin_abc"].LOADED

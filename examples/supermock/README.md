@@ -11,7 +11,7 @@ and M*; the mock has no simulated morphology).
 | `stamps.py` | cutout renderer (bulge + disk Sérsic, LSST PSF/pixels, real photometry); `python stamps.py` renders all of them |
 | `ingest.yaml`, `pretrain.yaml`, `tasks.yaml`, `vlm.yaml` | configs (paths from `$SUPERMOCK_DATA` and `$SCIGLOT_WORK`, default `runs/`) |
 | `run_all.sh` | cutouts → ingest → chained PBS jobs (Aurora): pretrain → align → SFT → GRPO |
-| `build_notebook.py` → `supermock_walkthrough.ipynb` | data, FM inference, ask the VLM, compare stages |
+| `build_notebook.py` → `supermock_walkthrough.ipynb` | cutout gallery, data, FM inference (scalars and whole SFH / MAH / SED curves, photo-z per redshift bin), VLM answers next to cutouts, stage comparison |
 
 ```bash
 git clone https://github.com/nesar/supermock3d                      # the data (data/details.json + data/details/*.bin)

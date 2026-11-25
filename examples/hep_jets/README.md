@@ -14,6 +14,7 @@ W → qq (2-prong) and top → bW → bqq (3-prong). Each jet is stored as up to
 | `vlm.yaml` | one `fm` lane → `resampler` (72 FM tokens → 16 LM tokens) → Qwen3-0.6B. Regimes use the presets |
 | `baseline.py` | majority class plus sklearn HistGradientBoosting on the six jet scalars |
 | `run_all.sh`, `run_vlm.sh` | CPU end-to-end |
+| `build_notebook.py` → `hep_jets_walkthrough.ipynb` | jet images, FM tagging / mass / masked-particle reconstruction, embeddings, VLM answers next to each jet |
 
 ## Physics of the generator (toy, but self-consistent)
 * Each event holds 2 jets of the same process and shares one pileup level (μ ∈ {20, 40, 60, 80}).
@@ -73,6 +74,30 @@ VLM smoke test (Qwen3-0.6B, fp32, CPU; quality was not the goal):
 
 Wall times on a quiet node: generate 30k jets about 25–60 s, ingest 5 s, pretrain 164 s of training plus
 startup. Each Python start-up was 2 s on a quiet filesystem and up to 2–3 min when Lustre was congested.
+
+## VLM on one GPU node (Aurora: 12 tiles, about 4 min per stage)
+The CPU settings in `vlm.yaml` are a smoke test. For answers worth reading, run align and then SFT on a GPU node
+(this is what `hep_jets_walkthrough.ipynb` uses when present):
+```bash
+O="llm.dtype=bfloat16 train.batch=16 train.steps=1000 train.warmup=50 train.save_every=500 eval.n_rows=200 eval.max_new_tokens=40"
+CMD="cd $PWD && sciglot train-vlm --config vlm.yaml out=runs/vlm_align_gpu train.lr=1.0e-3 $O && \
+     sciglot train-vlm --config vlm.yaml out=runs/vlm_sft_gpu train.stage=sft train.init_from=runs/vlm_align_gpu/final train.lr=2.0e-4 $O"
+qsub -A <project> -q <queue> -v CMD="$CMD",SCIGLOT_ENV=<env.sh> ../../jobs/aurora.pbs
+```
+
+Results (Aurora, 1 node, Qwen3-0.6B bf16, 192 prompts per step; `constituents` regime; 200 test jets; numbers
+parsed from the generated answers):
+
+| metric | align (projector only) | SFT (+ LoRA r=8) | FM head, for reference |
+|---|---|---|---|
+| jet class accuracy | 0.995 | 0.990 | 0.982 |
+| jet mass MAE [GeV] | 6.1 | **3.8** | 4.2 |
+| prongs accuracy | 0.990 | 0.990 | |
+| boost variant accuracy / pT rel. error | 0.93 / 0.072 | 0.965 / 0.021 | |
+| pileup accuracy (4 levels) | 0.615 | 0.670 | 0.670 |
+| tau21 / tau32 MAE | 0.098 / 0.103 | 0.080 / 0.096 | 0.078 / – |
+
+Parse rate is 1.0 for every task. Each stage takes about 3 min of training plus 2 min of evaluation.
 
 ## Caveats
 * (Fixed in core after these runs) `FoundationModel.predict` now passes shown features through unchanged, so

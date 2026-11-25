@@ -68,8 +68,13 @@ def setup() -> DistInfo:
 
 
 def cleanup() -> None:
+    """Wait for every rank (rank 0 may still be evaluating), then tear down. Without the barrier, ranks that
+    finish early can start the next command of a chained job (`a && b`) and join rank 0's still-open rendezvous."""
     if dist.is_initialized():
-        dist.destroy_process_group()
+        try:
+            dist.barrier()
+        finally:
+            dist.destroy_process_group()
 
 
 def autocast(device: torch.device, enabled: bool = True):

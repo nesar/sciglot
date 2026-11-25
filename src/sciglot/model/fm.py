@@ -172,11 +172,14 @@ class FoundationModel(nn.Module):
 
     # ------------------------------------------------------------------ inference
     @torch.no_grad()
-    def predict(self, batch: dict, preset=None) -> dict:
-        """Reconstruct every modality (normalised units; categorical -> class index) given what `preset` shows."""
+    def predict(self, batch: dict, preset=None, hide: dict | None = None) -> dict:
+        """Reconstruct every modality (normalised units; categorical -> class index) given what `preset` shows.
+
+        `hide` ({modality: (B, n_tokens) bool}, True = hidden) overrides the preset's token masks, e.g. to blank a
+        time window of a sequence and inpaint it; start from `preset_hide(B, device, preset)` and edit it."""
         B = next(v.shape[0] for v in batch.values())
         dev = next(v.device for v in batch.values())
-        _, preds, patches, masks = self.forward(batch, self.preset_hide(B, dev, preset))
+        _, preds, patches, masks = self.forward(batch, hide if hide is not None else self.preset_hide(B, dev, preset))
         out = {}
         for k, p in preds.items():
             t = self.tok[k]

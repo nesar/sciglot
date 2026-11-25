@@ -31,3 +31,7 @@ Throughput notes
   64 (`vlm.pad_to_multiple`, now the default) fixes it; attention-only LoRA (`lora.targets=attention`) without
   padding also avoided it. If you see a fault, first try a different `pad_to_multiple`; keep `save_every` modest
   and restart from the last `step_*` with `train.init_from=<run>/step_N` (weights only; the optimizer restarts).
+* Chaining commands in one job (`CMD="sciglot train-vlm … && sciglot train-vlm train.stage=sft …"`) runs the chain
+  on every rank. Every command therefore ends with a barrier (`dist.cleanup`), so no rank starts the next command
+  while rank 0 is still evaluating. (Without it, the early ranks joined rank 0's old rendezvous and the second
+  command hung.)

@@ -70,6 +70,16 @@ def import_modules(modules: list[str] | None) -> None:
     for m in modules or []:
         if m.endswith(".py") or "/" in m:
             p = Path(m).resolve()
+            if not p.exists():
+                # stores record plugin paths at ingest time; after the code moves, look for the same file name in
+                # the current directory, its examples/*/ folders and sys.path
+                cwd = Path.cwd()
+                cands = [cwd / p.name, *sorted(cwd.glob(f"examples/*/{p.name}")), *(Path(s) / p.name for s in sys.path if s)]
+                hit = next((c for c in cands if c.is_file()), None)
+                if hit is None:
+                    raise FileNotFoundError(f"plugin {m} not found; fix 'plugins' in the store's schema.yaml")
+                print(f"[sciglot] plugin {m} not found; using {hit}")
+                p = hit.resolve()
             spec = importlib.util.spec_from_file_location(p.stem, p)
             mod = importlib.util.module_from_spec(spec)
             sys.modules[p.stem] = mod
