@@ -102,4 +102,4 @@ sciglot re-implements, standalone and dataset-agnostic, the pieces of the AI-Mod
 GM-hackathon SuperMock project (mid-fusion encoder → projector → LLM; projector alignment → SFT → GRPO), plus the
 foundation-model pre-training PRISM does not provide. It does not import PRISM.
 
-See `docs/DESIGN.md` for the design notes and known limitations, `docs/HPC.md` for job templates.
+Slides on how the fusion works: `docs/index.html` (served by GitHub Pages from `docs/`). See `docs/DESIGN.md` for the design notes and known limitations, `docs/HPC.md` for job templates.

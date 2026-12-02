@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>sciglot fusion slides</title>
+<meta name="description" content="How sciglot fuses multimodal scientific data into a foundation model and then into a language model.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical talk for scientists and ML engineers
+   IDEA an engineering datasheet: each slide is one exact panel describing one part of the fusion
+   PICTURE the token pipeline drawn as coloured token strips: modalities -> one FM sequence -> lane tokens in the LM prompt
+   COLOUR white ground, ink, cobalt #1240e0 title strips, pale #eef2ff diagram zones, orange #f2541b only for answer tokens
+   TYPE Space Grotesk 600 titles + Inter text, JetBrains Mono for config
+   LAYOUT one 16:9 panel per slide (stacked, snap-scrolled); title left, figure right or full width beneath; phones stack */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1a,#e8ecf7);--mute:light-dark(#4a5368,#a3acc2);
+--zone:light-dark(#eef2ff,#131b36);--rule:light-dark(#d5dcf0,#273055);--cobalt:#1240e0;--cobalt-ink:light-dark(#1240e0,#7d9bff);
+--hot:#f2541b;--seq:#2f7d4f;--img:#8a4fd8;--sca:#c48a00;--set:#0f8fa6;--cat:#b8325a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-snap-type:y proximity}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(40px,6vw,76px)}
+h2{font-size:clamp(28px,3.4vw,46px);max-width:22ch}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:.55em 0;max-width:62ch}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+pre{background:var(--zone);border:1px solid var(--rule);padding:14px 16px;border-radius:6px;overflow-x:auto;line-height:1.45;margin:0}
+.slide{scroll-snap-align:start;min-height:min(100svh,56.25vw);display:flex;flex-direction:column;justify-content:center;gap:22px;
+ padding-block:clamp(32px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));
+ border-top:1px solid var(--rule);position:relative}
+.slide>*{width:100%;max-width:1240px;margin-inline:auto}
+.num{position:absolute;right:max(5vw,16px);bottom:18px;font:500 13px Inter;color:var(--mute)}
+.lede{font-size:clamp(17px,1.5vw,20px);color:var(--mute);max-width:60ch}
+.cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,48px);align-items:center}
+.cols.even{grid-template-columns:repeat(2,minmax(0,1fr))}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.plate{background:#fff;border:1px solid var(--rule);border-radius:6px;padding:8px;overflow:hidden}
+.plate img{display:block;width:100%;height:auto}
+.cap{font-size:14px;color:var(--mute);margin-top:6px}
+.zone{background:var(--zone);border:1px solid var(--rule);border-radius:6px;padding:18px}
+.scroll{overflow-x:auto}
+ul{margin:.4em 0;padding-left:1.1em}li{margin:.25em 0;max-width:62ch}
+.k{color:var(--cobalt-ink);font-weight:600}
+.hot{color:var(--hot);font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--rule);text-align:left;white-space:nowrap}
+th{font-weight:600;color:var(--mute)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.title{background:var(--cobalt);color:#fff;border-top:0;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + clamp(32px,4vw,64px))}
+.title .lede{color:#dfe6ff}.title .num{color:#c6d2ff}
+.title svg text{fill:#fff}
+.chip{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 10px;border-radius:4px;font:500 14px Inter;color:#fff;white-space:nowrap}
+.seqrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.txt{background:var(--zone);color:var(--ink);border:1px solid var(--rule)}
+.ans{background:var(--hot)}
+.mk{background:var(--ink);color:var(--bg);width:34px;padding:0}
+.budget{display:flex;height:46px;border-radius:4px;overflow:hidden}
+.budget div{display:flex;align-items:center;justify-content:center;color:#fff;font:600 13px Inter;white-space:nowrap;overflow:hidden}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.stage h3{display:flex;justify-content:space-between;align-items:baseline}
+.stage h3 small{font:500 14px Inter;color:var(--mute)}
+.tr{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.tr span{font-size:13px;padding:3px 8px;border-radius:3px;border:1px solid var(--rule)}
+.tr .on{background:var(--cobalt);color:#fff;border-color:var(--cobalt)}
+.big{font:600 clamp(30px,3vw,42px)/1 "Space Grotesk";letter-spacing:-.02em}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:16px}
+.figs div p{margin:.2em 0;font-size:14px;color:var(--mute)}
+svg text{font-family:Inter,sans-serif}
+a{color:var(--cobalt-ink)}
+@media(max-width:860px){.cols,.cols.even,.three{grid-template-columns:minmax(0,1fr)}.slide{min-height:0}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}body{font-size:16px}}
+</style>
+</head>
+<body>
+
+<section class="slide title" id="s1">
+  <div>
+    <h1>sciglot</h1>
+    <p class="lede" style="margin-top:14px">Fusing multimodal scientific data into a foundation model, and the foundation model into a language model.
+    Spectra, images, particle sets, light curves and catalogues become tokens an LLM can read and answer questions about, with answers you can check.</p>
+  </div>
+  <div class="scroll">
+    <svg viewBox="0 0 1200 300" style="width:100%;min-width:760px;display:block" role="img" aria-label="Pipeline: modalities to FM tokens to LM prompt">
+      <g font-size="15">
+        <text x="0" y="22" font-weight="600">1 · records</text>
+        <text x="300" y="22" font-weight="600">2 · one token sequence → FM encoder</text>
+        <text x="790" y="22" font-weight="600">3 · lane tokens in the LM prompt</text>
+      </g>
+      <g fill="none" stroke="#fff" stroke-width="2.2">
+        <path d="M10 82 C40 70,60 100,90 76 S150 60,190 72 230 92,250 80"/>
+        <rect x="10" y="118" width="70" height="70" rx="4" fill="#ffffff22"/><circle cx="45" cy="153" r="16" fill="#ffffff66" stroke="none"/>
+        <g fill="#fff" stroke="none"><circle cx="110" cy="130" r="4"/><circle cx="135" cy="150" r="4"/><circle cx="160" cy="138" r="4"/><circle cx="185" cy="166" r="4"/><circle cx="210" cy="150" r="4"/><circle cx="235" cy="176" r="4"/></g>
+        <path d="M10 250 L60 230 L90 238 L130 214 L170 220 L210 200 L250 206"/>
+      </g>
+      <g font-size="13" fill="#dfe6ff"><text x="10" y="58" fill="#dfe6ff">SED / spectrum</text><text x="10" y="206">cutout</text><text x="110" y="206">photometry, set</text><text x="10" y="276">histories, light curves</text></g>
+      <g id="strip"></g>
+      <rect x="300" y="160" width="430" height="44" rx="6" fill="#ffffff26" stroke="#fff"/>
+      <text x="515" y="188" text-anchor="middle" font-size="15">transformer encoder · masked reconstruction</text>
+      <path d="M515 128 V156 M515 208 V236" stroke="#fff" stroke-width="2" marker-end="url(#a)"/>
+      <g id="hid"></g>
+      <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#fff"/></marker></defs>
+      <path d="M740 262 C760 262,760 120,786 120" stroke="#fff" stroke-width="2" fill="none" marker-end="url(#a)"/>
+      <g id="lm"></g>
+      <rect x="790" y="160" width="410" height="44" rx="6" fill="#ffffff26" stroke="#fff"/>
+      <text x="995" y="188" text-anchor="middle" font-size="15">frozen causal LM (+ LoRA)</text>
+      <path d="M995 208 V236" stroke="#fff" stroke-width="2" marker-end="url(#a)"/>
+      <rect x="790" y="242" width="410" height="40" rx="6" fill="#f2541b"/>
+      <text x="995" y="267" text-anchor="middle" font-size="15">“The redshift is z = 0.62.” → parsed, scored</text>
+    </svg>
+  </div>
+  <span class="num">1</span>
+</section>
+
+<section class="slide" id="s2">
+  <div class="cols">
+    <div>
+      <h2>The setting: one object, many measurements</h2>
+      <p>A galaxy has a spectrum, broad-band photometry, an image and catalogue values. A jet has a set of particles. A star has light curves in two bands. Any of them can be missing.</p>
+      <p>We want two things from one model:</p>
+      <ul><li><span class="k">any → any inference</span>: given what is observed, reconstruct what is not (physical properties, histories, other modalities);</li>
+      <li><span class="k">language</span>: ask in plain English, get a sentence whose numbers can be parsed and scored against the truth.</li></ul>
+    </div>
+    <div>
+      <div class="plate"><img src="img/cutouts.png" alt="Grid of 15 simulated galaxy g/r/i cutouts with redshift, stellar mass, B/T and size labels"></div>
+      <p class="cap">SuperMock v3 lightcone: rendered g/r/i cutouts of held-out galaxies, ordered by redshift.</p>
+    </div>
+  </div>
+  <div class="plate"><img src="img/record.png" alt="One galaxy record: SED, photometry, star-formation history and cutout"></div>
+  <span class="num">2</span>
+</section>
+
+<section class="slide" id="s3">
+  <h2>Two places where fusion happens</h2>
+  <div class="cols even">
+    <div class="zone">
+      <h3>Early fusion, inside the foundation model</h3>
+      <p>Every modality is tokenised into one sequence and a single transformer encoder attends across all of them. Trained by masked reconstruction, so every modality learns to predict every other.</p>
+      <p class="cap">One model, no per-modality towers to align, no late averaging of embeddings.</p>
+    </div>
+    <div class="zone">
+      <h3>Mid fusion, into the language model</h3>
+      <p>The frozen FM's hidden states (and optionally a pretrained vision tower's patch tokens) are projected into the LM's embedding space and placed in front of the question as soft tokens.</p>
+      <p class="cap">The LM reads the data the way a VLM reads an image: as a prefix of continuous tokens.</p>
+    </div>
+  </div>
+  <p class="lede">Everything is driven by YAML: a <b>schema</b> says what the data is, <b>presets</b> say what is shown, <b>tasks</b> say what to ask and how answers look.</p>
+  <span class="num">3</span>
+</section>
+
+<section class="slide" id="s4">
+  <div class="cols">
+    <div>
+      <h2>A schema of typed modalities</h2>
+      <p>Each modality has a <span class="k">type</span> (which tokenizer), a <span class="k">role</span> and a normalisation. Presets name the conditions you will ask about at inference.</p>
+      <table>
+        <tr><th>type</th><th>one token per</th><th>examples</th></tr>
+        <tr><td>sequence</td><td>patch of P samples</td><td>spectra, light curves, histories</td></tr>
+        <tr><td>scalars</td><td>named value</td><td>catalogue, metadata</td></tr>
+        <tr><td>categorical</td><td>label</td><td>class, pileup level</td></tr>
+        <tr><td>set</td><td>item</td><td>particles, hits, stars</td></tr>
+        <tr><td>image</td><td>P×P patch</td><td>cutouts</td></tr>
+      </table>
+      <p class="cap">Roles: <b>both</b> (input and target), <b>input</b>, <b>target</b> (never shown, e.g. truth labels), <b>aux</b> (facts for text only).</p>
+    </div>
+    <pre><span class="k">modalities:</span>
+  sed:     {type: sequence, length: 500, patch: 25}
+  phot:    {type: sequence, length: 118, patch: 6}
+  sfh:     {type: sequence, length: 117, patch: 8}
+  mah:     {type: sequence, length: 101, patch: 8}
+  scalars: {type: scalars, names: [redshift, log_mstar, ...]}
+  stamp:   {type: image, shape: [3, 64, 64], patch: 8,
+            role: input, dtype: float16}
+  morph:   {type: scalars, names: [bt, re_kpc, q], role: aux}
+<span class="k">presets:</span>                      <span style="color:var(--mute)"># "what is shown"</span>
+  observation:       {sed: all, phot: all}
+  observation_spec_z: {sed: all, phot: all, scalars: [redshift]}
+  image_only:        {stamp: all}
+
+<span class="k">modalities:</span>                   <span style="color:var(--mute)"># same code, collider jets</span>
+  parts: {type: set, max_items: 64,
+          features: [log_pt, d_eta, d_phi, log_e],
+          anchor_features: [d_eta, d_phi]}
+  label: {type: categorical, classes: [3], role: target}</pre>
+  </div>
+  <span class="num">4</span>
+</section>
+
+<section class="slide" id="s5">
+  <h2>Tokenising: every value travels with its validity</h2>
+  <div class="cols">
+    <div>
+      <p>For each token, the tokenizer takes its P raw (normalised) values <i>v</i> and a validity mask <i>m</i> (NaN = missing), and embeds the pair:</p>
+      <pre>e = Linear([v·m , m])  +  type_emb[modality]  +  pos_emb[t]</pre>
+      <ul>
+        <li><b>Missing is explicit.</b> Gaps, truncation, padding and "not shown" are the same mechanism. Nothing is imputed before the model.</li>
+        <li><b>Hidden tokens</b> are replaced by a learned mask vector. A set item keeps its <i>anchor features</i> (Δη, Δφ), so a masked particle stays locatable.</li>
+        <li>A token with no valid entry is hidden automatically; losses use observed entries only.</li>
+      </ul>
+    </div>
+    <div class="zone">
+      <h3>SuperMock: 168 tokens per galaxy</h3>
+      <div class="budget" id="budget"></div>
+      <div class="legend" id="blegend"></div>
+      <p class="cap" style="margin-top:14px">d_model 384, 8 layers. The 64×64×3 cutout is 64 patch tokens of 8×8×3. Per-modality heads map hidden states back to values (MSE) or class logits (cross-entropy).</p>
+    </div>
+  </div>
+  <span class="num">5</span>
+</section>
+
+<section class="slide" id="s6">
+  <h2>The masking curriculum teaches every direction</h2>
+  <div class="cols">
+    <div>
+      <p>Each training example draws one of three ways of hiding tokens, then reconstructs only the hidden, observed entries:</p>
+      <ul>
+        <li><span class="k">a preset</span> (with probability <code>preset_prob</code>): hide everything the preset does not show, e.g. all but SED + photometry. The questions you will ask later are rehearsed.</li>
+        <li><span class="k">modality dropout</span>: drop whole modalities at random.</li>
+        <li><span class="k">token masking</span>: hide 15–60 % of the remaining tokens.</li>
+      </ul>
+      <p><code>role: target</code> modalities are always hidden; <code>role: input</code> ones are never a loss.</p>
+    </div>
+    <div>
+      <div class="plate"><img src="img/masking.png" alt="Binary map of hidden tokens across modalities for eight sampled examples"></div>
+      <p class="cap">Hidden tokens (black) for 8 sampled examples across the SED, photometry, histories and scalars.</p>
+      <div class="plate" style="margin-top:14px"><img src="img/inpaint.png" alt="Quickstart: model fills in a hidden stretch of a waveform"></div>
+      <p class="cap">Quickstart toy: two hidden signal patches inpainted from the rest of the sequence.</p>
+    </div>
+  </div>
+  <span class="num">6</span>
+</section>
+
+<section class="slide" id="s7">
+  <h2>What early fusion buys: reconstruct whatever is hidden</h2>
+  <div class="plate"><img src="img/curves.png" alt="SED reconstructed from cutout only; star-formation and halo histories from SED plus photometry"></div>
+  <div class="figs">
+    <div><div class="big">0.0046</div><p>photo-z NMAD from SED + photometry (test sky)</p></div>
+    <div><div class="big">0.029 dex</div><p>stellar-mass MAE from SED + photometry</p></div>
+    <div><div class="big">0.021</div><p>photo-z NMAD from the g/r/i cutout alone</p></div>
+    <div><div class="big">0.87</div><p>central / satellite accuracy</p></div>
+  </div>
+  <p class="cap">Top row: the full 500-point SED predicted from the cutout only. Middle and bottom: star-formation and halo-growth histories from SED + photometry. One checkpoint, conditions chosen at inference by preset.</p>
+  <span class="num">7</span>
+</section>
+
+<section class="slide" id="s8">
+  <div class="cols">
+    <div>
+      <h2>The fused representation is physical</h2>
+      <p>Mean-pooled FM tokens, projected to two principal components, order galaxies by redshift, stellar mass and specific star formation without being asked to.</p>
+      <p>For jets, masking 30 % of the particles and asking for their momenta returns them to 0.10 dex; the tagger built on the same tokens reaches 0.98 accuracy from raw constituents.</p>
+    </div>
+    <div>
+      <div class="plate"><img src="img/embedding_pca.png" alt="PCA of GalaxyFM tokens coloured by redshift, stellar mass and sSFR"></div>
+      <div class="plate" style="margin-top:14px"><img src="img/jets_masked.png" alt="Masked particle momentum reconstruction for jets"></div>
+    </div>
+  </div>
+  <span class="num">8</span>
+</section>
+
+<section class="slide" id="s9">
+  <h2>Into the language model: lanes, projectors, markers</h2>
+  <div class="three">
+    <div class="zone"><h3>Lanes</h3>
+      <p><b>fm</b>: all hidden states of the frozen FM (168 for a galaxy).</p>
+      <p><b>vision</b>: patch tokens of a frozen pretrained tower, here SigLIP2-base (196 × 768) on an RGB rendering of the cutout.</p></div>
+    <div class="zone"><h3>Projectors</h3>
+      <p><b>mlp</b>: one LM token per lane token.</p>
+      <p><b>resampler</b>: K learned queries cross-attend to long token sets (jets: 72 → 16).</p>
+      <p>Both end in LayerNorm × a gain set to the LM's embedding RMS.</p></div>
+    <div class="zone"><h3>Markers</h3>
+      <p>Each lane is framed by two learned vectors, ⟨start⟩ and ⟨end⟩, so the LM knows which lane it is reading.</p>
+      <p>A lane is left out of the prompt when the sample's regime does not show it.</p></div>
+  </div>
+  <div class="zone">
+    <h3>Input embeddings of one training example (OLMo-1B, d = 2048)</h3>
+    <div class="seqrow" style="margin-top:10px">
+      <span class="chip mk">⟨g</span><span class="chip" style="background:var(--seq);min-width:180px">galaxy lane · 168 tokens</span><span class="chip mk">g⟩</span>
+      <span class="chip mk">⟨i</span><span class="chip" style="background:var(--img);min-width:150px">image lane · 196 tokens</span><span class="chip mk">i⟩</span>
+      <span class="chip txt">Question: What is the redshift of this galaxy?</span><span class="chip txt">Answer:</span>
+      <span class="chip ans">The redshift is z = 0.619.</span><span class="chip ans">⟨eos⟩</span>
+    </div>
+    <p class="cap" style="margin-top:10px">Loss only on the <span class="hot">answer tokens</span>. Answers end with EOS so generation stops by itself. Training batches are right-padded to a multiple of 64; generation groups samples by length and never pads.</p>
+  </div>
+  <span class="num">9</span>
+</section>
+
+<section class="slide" id="s10">
+  <div class="cols">
+    <div>
+      <h2>Regimes: what each sample is shown</h2>
+      <p>The same model is trained, and later asked, under several conditions. A regime picks a preset and the tasks that make sense under it. The FM lane receives the shown modalities and treats the rest as missing; the vision lane is in or out.</p>
+      <p>This is how one checkpoint answers both "from the spectrum" and "from the picture".</p>
+    </div>
+    <div class="scroll">
+      <table>
+        <tr><th>regime</th><th>shown</th><th>galaxy lane</th><th>image lane</th><th class="n">weight</th></tr>
+        <tr><td>obs</td><td>SED + photometry</td><td>✓</td><td>–</td><td class="n">0.40</td></tr>
+        <tr><td>obs_z</td><td>+ spectroscopic z</td><td>✓</td><td>–</td><td class="n">0.15</td></tr>
+        <tr><td>image</td><td>cutout only</td><td>✓ (cutout tokens)</td><td>✓</td><td class="n">0.20</td></tr>
+        <tr><td>obs_image</td><td>SED + phot + cutout</td><td>✓</td><td>✓</td><td class="n">0.15</td></tr>
+        <tr><td>full</td><td>everything</td><td>✓</td><td>✓</td><td class="n">0.10</td></tr>
+      </table>
+      <p class="cap">Tasks are excluded where the regime cannot support them (e.g. halo mass from the image).</p>
+    </div>
+  </div>
+  <span class="num">10</span>
+</section>
+
+<section class="slide" id="s11">
+  <div class="cols">
+    <div>
+      <h2>One template, four uses</h2>
+      <p>A task's answer template is the single source for</p>
+      <ul><li>the <b>training text</b> (filled from the record's facts),</li>
+      <li>the <b>parser</b> for generated answers (a regex built from the template),</li>
+      <li>the <b>metrics</b> (NMAD, MAE, accuracy per field),</li>
+      <li>the <b>GRPO reward</b> (format + smooth accuracy within the template's precision).</li></ul>
+      <p>So text, scoring and RL can never drift apart. Conditional variants and derived facts (bins, expressions) are part of the template.</p>
+    </div>
+    <div>
+      <pre>- name: sfr
+  questions: ["Is this galaxy star-forming or quenched?"]
+  answer: "It is {state}: log10(SFR) = {log_sfr:.2f},
+           log10(sSFR) = {log_ssfr:.2f}."
+  rewards: {log_ssfr: {scale: 0.3}}
+
+- name: boost                          <span style="color:var(--mute)"># jets</span>
+  answer:
+    - {when: "pt > 600", text: "highly boosted, pT = {pt:.0f} GeV"}
+    - {text: "moderately boosted, pT = {pt:.0f} GeV"}</pre>
+      <div class="plate" style="margin-top:14px"><img src="img/captions.png" alt="Galaxy cutouts with generated captions from facts"></div>
+      <p class="cap">Captions written by the templates from each galaxy's facts.</p>
+    </div>
+  </div>
+  <span class="num">11</span>
+</section>
+
+<section class="slide" id="s12">
+  <h2>Three training stages, each opening up a little more</h2>
+  <div class="three">
+    <div class="zone stage"><h3>1 · Align <small>37 min</small></h3>
+      <div class="tr"><span>FM</span><span>SigLIP2</span><span>LM</span><span class="on">projectors</span><span class="on">markers</span></div>
+      <p>Learn to place data tokens where the LM can read them. 2000 steps × 192 prompts, lr 1e-3.</p></div>
+    <div class="zone stage"><h3>2 · SFT <small>20 min</small></h3>
+      <div class="tr"><span>FM</span><span>SigLIP2</span><span>LM</span><span class="on">projectors</span><span class="on">markers</span><span class="on">LoRA r=16</span></div>
+      <p>Adapt the LM to the answers. 800 steps, lr 2e-4. Only projectors, markers and LoRA are saved.</p></div>
+    <div class="zone stage"><h3>3 · GRPO <small>35 min</small></h3>
+      <div class="tr"><span>FM</span><span>SigLIP2</span><span>LM</span><span class="on">projectors</span><span class="on">LoRA</span></div>
+      <p>8 samples per prompt, group-normalised advantages, per-token KL (k3) to the reference. The reference is the starting checkpoint's trainable tensors swapped in, so no second LM is held.</p></div>
+  </div>
+  <p class="cap">Times on one Aurora node (12 Intel GPU tiles), data-parallel. The same code runs under torchrun, mpiexec or srun on CUDA, XPU or CPU.</p>
+  <span class="num">12</span>
+</section>
+
+<section class="slide" id="s13">
+  <div class="cols">
+    <div>
+      <h2>Answers read from generated text match the FM's own heads</h2>
+      <div class="scroll"><table>
+        <tr><th>shown</th><th>metric</th><th class="n">align</th><th class="n">SFT</th><th class="n">FM head</th></tr>
+        <tr><td>SED + phot</td><td>z NMAD</td><td class="n">0.0074</td><td class="n">0.0042</td><td class="n">0.0046</td></tr>
+        <tr><td>SED + phot</td><td>log M* MAE</td><td class="n">0.038</td><td class="n">0.024</td><td class="n">0.029</td></tr>
+        <tr><td>SED + phot</td><td>log sSFR MAE</td><td class="n">0.167</td><td class="n">0.116</td><td class="n">0.110</td></tr>
+        <tr><td>cutout</td><td>z NMAD</td><td class="n">0.0234</td><td class="n">0.0242</td><td class="n">0.0210</td></tr>
+        <tr><td>cutout</td><td>morph. class acc</td><td class="n">0.935</td><td class="n">0.960</td><td class="n">–</td></tr>
+        <tr><td>cutout</td><td>g−r MAE</td><td class="n">0.022</td><td class="n">0.013</td><td class="n">–</td></tr>
+      </table></div>
+      <p class="cap">OLMo-1B, 200 held-out galaxies per regime, parse rate ≥ 0.995. GRPO after SFT was neutral within noise: its reward repeats what SFT already regresses. For comparison, the earlier PRISM bridge reached z NMAD 0.028 at stage 1; projector normalisation and EOS-terminated answers made most of the difference.</p>
+    </div>
+    <div class="plate"><img src="img/qa_galaxy.png" alt="Held-out galaxies with the model's answers and the truth, image-only regime"></div>
+  </div>
+  <span class="num">13</span>
+</section>
+
+<section class="slide" id="s14">
+  <h2>Same code, other sciences</h2>
+  <div class="cols even">
+    <div>
+      <div class="plate"><img src="img/qa_jets.png" alt="Jets with the model's answers about class, mass, prongs and N-subjettiness"></div>
+      <p class="cap"><b>Boosted jets</b> (particle set, resampler 72 → 16, Qwen3-0.6B): class accuracy 0.99, mass MAE 3.8 GeV from generated text, against 4.2 for the FM's own head.</p>
+    </div>
+    <div>
+      <div class="plate"><img src="img/qa_lc.png" alt="Light curves with the model's answers about class, periodicity, amplitude and SNR"></div>
+      <p class="cap"><b>Variable-star light curves</b> (two sequences with gaps, MLP projector): class accuracy 0.965, median period error 10 %.</p>
+    </div>
+  </div>
+  <p class="cap">Neither example has dataset-specific code: a schema, an ingest config for the generic files adapter, and a tasks file. Align + SFT took about 4 minutes per stage on one node.</p>
+  <span class="num">14</span>
+</section>
+
+<section class="slide" id="s15">
+  <h2>What it took to make the bridge train</h2>
+  <div class="three">
+    <div class="zone"><h3>Scale the projected tokens</h3><p>Unnormalised projectors at lr ~1e-3 diverged to NaN in bf16 within 50 steps on OLMo-1B. A final LayerNorm with a gain initialised to the LM embedding RMS fixed it; steps with non-finite gradients are skipped and logged.</p></div>
+    <div class="zone"><h3>Regular shapes on Intel GPUs</h3><p>LoRA SFT hit a deterministic GPU page fault on one batch shape. Right-padding every sequence to a multiple of 64 removed it.</p></div>
+    <div class="zone"><h3>Never pad generation</h3><p>Left padding with fully masked rows can produce NaN attention on some backends. Generation groups samples by length and runs each group unpadded.</p></div>
+    <div class="zone"><h3>Passing shown values through</h3><p>At inference, observed entries pass through unchanged and only hidden ones come from the heads, so scores under a preset measure inference, not copying.</p></div>
+    <div class="zone"><h3>Frozen encoders</h3><p>The FM and the vision tower stay frozen. Only projectors, markers and LoRA are trained and saved, a few MB per stage.</p></div>
+    <div class="zone"><h3>Know the tail</h3><p>Only ~1 % of galaxies are at z &gt; 0.65, so averages describe z &lt; 0.65. Evaluate in bins before quoting high-z numbers.</p></div>
+  </div>
+  <span class="num">15</span>
+</section>
+
+<section class="slide" id="s16">
+  <div class="cols">
+    <div>
+      <h2>Try it</h2>
+      <p>The quickstart notebook runs the whole FM path on a laptop CPU in about two minutes. Each example has a walkthrough notebook with the figures used here.</p>
+      <p><a href="https://github.com/nesar/sciglot">github.com/nesar/sciglot</a></p>
+      <p class="cap">Docs: <code>docs/DESIGN.md</code> (design notes), <code>docs/ADDING_A_DATASET.md</code>, <code>docs/HPC.md</code> (Aurora, Polaris, Perlmutter job templates).</p>
+    </div>
+    <pre>pip install --no-deps -e .        <span style="color:var(--mute)"># after your site's torch</span>
+
+sciglot ingest    --adapter files --config ingest.yaml
+sciglot pretrain  --config pretrain.yaml
+sciglot train-vlm --config vlm.yaml                      <span style="color:var(--mute)"># align</span>
+sciglot train-vlm --config vlm.yaml train.stage=sft \
+                  train.init_from=runs/vlm_align/final out=runs/vlm_sft
+sciglot grpo      --config vlm.yaml train.init_from=runs/vlm_sft/final
+sciglot ask       --config vlm.yaml --ckpt runs/vlm_sft/final --row 123 \
+                  --question "What is the redshift of this galaxy?"</pre>
+  </div>
+  <span class="num">16</span>
+</section>
+
+<script>
+{
+  const mods = [["sed", 20, "var(--seq)"], ["phot", 20, "#3f9a63"], ["sfh", 15, "var(--set)"], ["mah", 13, "#2aa6bd"],
+                ["mah_host", 13, "#66bfd0"], ["scalars", 23, "var(--sca)"], ["stamp", 64, "var(--img)"]];
+  const total = mods.reduce((a, m) => a + m[1], 0);
+  document.getElementById("budget").innerHTML = mods.map(m => `<div style="width:${100 * m[1] / total}%;background:${m[2]}" title="${m[0]}: ${m[1]}">${m[1] >= 15 ? m[1] : ""}</div>`).join("");
+  document.getElementById("blegend").innerHTML = mods.map(m => `<span><i style="background:${m[2]}"></i>${m[0]} ${m[1]}</span>`).join("");
+
+  // title-slide token strips
+  const ns = "http://www.w3.org/2000/svg";
+  const strip = (id, x, y, w, segs, h) => {
+    const g = document.getElementById(id); let cx = x; const n = segs.reduce((a, s) => a + s[0], 0); const tw = w / n;
+    segs.forEach(([k, c]) => { for (let i = 0; i < k; i++) { const r = document.createElementNS(ns, "rect");
+      r.setAttribute("x", cx + 0.6); r.setAttribute("y", y); r.setAttribute("width", Math.max(tw - 1.2, 0.8)); r.setAttribute("height", h);
+      r.setAttribute("fill", c); r.setAttribute("rx", 1); g.appendChild(r); cx += tw; } });
+  };
+  const fm = [[20, "#7fd3a0"], [20, "#a9e6c0"], [15, "#7fd7e6"], [26, "#b6ecf5"], [23, "#ffd36b"], [64, "#d2b6ff"]];
+  strip("strip", 300, 92, 430, fm, 32);
+  strip("hid", 300, 242, 430, [[168, "#ffffffb0"]], 32);
+  strip("lm", 790, 104, 410, [[2, "#0b0f1a"], [56, "#a9e6c0"], [2, "#0b0f1a"], [2, "#0b0f1a"], [40, "#d2b6ff"], [2, "#0b0f1a"], [36, "#ffffff"]], 32);
+
+  // keyboard navigation between slides
+  const slides = [...document.querySelectorAll(".slide")];
+  const cur = () => { const y = window.scrollY + 10; let i = 0; slides.forEach((s, k) => { if (s.offsetTop <= y) i = k; }); return i; };
+  document.addEventListener("keydown", e => {
+    if (e.target.closest && e.target.closest("pre")) return;
+    const step = ["ArrowRight", "ArrowDown", "PageDown", " "].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key) ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const t = slides[Math.min(slides.length - 1, Math.max(0, cur() + step))];
+    t.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  });
+}
+</script>
+</body>
+</html>
