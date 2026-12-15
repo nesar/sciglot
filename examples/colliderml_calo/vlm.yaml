@@ -1,0 +1,21 @@
+# Calorimeter "science-language model": pretrained ssl_hep_np backbone tokens (precomputed by embed.py)
+# -> MLP projector -> Qwen3-0.6B. Stages (GPU node; see README): align -> SFT (+LoRA) -> GRPO.
+#   sciglot train-vlm --config vlm.yaml                                            (align)
+#   sciglot train-vlm --config vlm.yaml out=runs/vlm_sft train.stage=sft train.init_from=runs/vlm_align/final train.lr=2.0e-4
+#   sciglot grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_sft/final
+#   sciglot eval-vlm  --config vlm.yaml --ckpt runs/vlm_sft/final --regime calo --n-rows 200 --split test
+store: runs/store                                  # written by embed.py build
+tasks: tasks.yaml
+out: runs/vlm_align
+llm: {model_id: Qwen/Qwen3-0.6B, dtype: bfloat16}
+lanes:
+  # 64 precomputed tokens of 261 values -> 64 LM tokens
+  - {name: calo, kind: embedding, modality: tokens, dim: 261, projector: mlp}
+lora: {r: 16, alpha: 32, dropout: 0.0}            # used by sft / grpo / eval-vlm only
+regimes:
+  - {name: calo,     show: calo_tokens, tasks: all,        weight: 0.9}
+  - {name: describe, show: calo_tokens, tasks: [describe], weight: 0.1}
+train: {stage: align, steps: 1000, batch: 16, lr: 1.0e-3, warmup: 50, save_every: 500, log_every: 20, seed: 0}
+eval: {regime: calo, n_rows: 200, max_new_tokens: 40}
+grpo: {group: 8, prompts: 4, steps: 100, max_new_tokens: 40, temperature: 0.8, beta: 0.04,
+       rewards: {format: 0.2, accuracy: 0.8}, lr: 5.0e-6, save_every: 50, log_every: 5}

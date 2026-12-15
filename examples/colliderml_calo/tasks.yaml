@@ -1,0 +1,31 @@
+object: collision event
+derive:
+  activity: {from: n_hits, bins: [20000, 35000], labels: [quiet, typical, busy]}
+tasks:
+  - name: process
+    questions: ["Which physics process produced this {object}?", "Is this a ttbar or a gluon-fusion Higgs event?",
+                "Classify this {object}."]
+    answer: "This is a {process} event."
+    labels: {process: {0: gluon-fusion Higgs (ggF), 1: top-quark pair (ttbar)}}
+  - name: n_hits
+    questions: ["How many calorimeter hits does this {object} have?", "How many cells fired in the calorimeters?"]
+    answer: "The calorimeters recorded {n_hits:.0f} hits."
+    metrics: {n_hits: [mae, rel]}
+    rewards: {n_hits: {kind: rel_1pz, scale: 0.1}}
+  - name: energy
+    questions: ["How much energy was deposited in the calorimeters?", "What is the total calorimeter energy of this {object}?"]
+    answer: "The total calorimeter energy is {e_total:.0f} GeV."
+    metrics: {e_total: [mae, rel]}
+    rewards: {e_total: {kind: rel_1pz, scale: 0.1}}
+  - name: ecal_frac
+    questions: ["What fraction of the energy is in the electromagnetic calorimeter?"]
+    answer: "The ECAL holds a fraction {ecal_frac:.2f} of the calorimeter energy."
+    rewards: {ecal_frac: {scale: 0.05}}
+  - name: barrel_frac
+    questions: ["What fraction of the energy is in the barrel calorimeters?", "How central is this {object}?"]
+    answer: "The barrel holds a fraction {barrel_frac:.2f} of the calorimeter energy."
+    rewards: {barrel_frac: {scale: 0.05}}
+  - name: activity
+    questions: ["Is this a busy or a quiet {object}?"]
+    answer: "This is a {activity} event."
+caption: [process, n_hits, energy, ecal_frac]

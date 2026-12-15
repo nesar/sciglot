@@ -1,0 +1,13 @@
+# ColliderML calorimeter events, one record per event, encoded by a pretrained ssl_hep_np backbone (embed.py).
+# The model sees only `tokens`; `calo` and `process` hold the facts that the questions ask about.
+name: colliderml_calo
+object: collision event
+modalities:
+  # 1 event token + 63 region tokens; each = 256 backbone features + [log10 E, r, eta, cos phi, sin phi] (calo_tokens.py)
+  tokens:  {type: embedding, shape: [64, 261], norm: none, role: input, dtype: float16}
+  # computed from the raw hits: number of hits, summed energy [GeV], energy fractions in the ECAL and in the barrels
+  calo:    {type: scalars, names: [n_hits, e_total, ecal_frac, barrel_frac], role: aux}
+  # the simulated process (dataset channel); class order = channels in store meta (sorted: ggf, ttbar)
+  process: {type: categorical, names: [process], classes: [2], role: aux}
+presets:
+  calo_tokens: [tokens]

@@ -17,6 +17,8 @@ A schema is plain YAML, e.g.
 
 Modality fields
     type      sequence | scalars | categorical | set | image   (see sciglot.model.tokenizers; extensible)
+              | embedding: precomputed tokens [n_tokens, dim] of an external encoder (shape), read by a VLM
+                embedding lane only (sciglot.vlm.model.EmbeddingLane); use norm: none
     role      both (default: model input and reconstruction target) | input | target | aux
               aux modalities are stored for facts/text only and never shown to the model
     norm      zscore (default) | log_zscore | robust | none | asinh
@@ -64,7 +66,7 @@ class ModalitySpec:
             return (len(self.names),)
         if t == "set":
             return (int(self.max_items), len(self.features))
-        if t == "image":
+        if t == "image" or self.shape:           # image, and any other type with an explicit shape (e.g. embedding)
             return tuple(int(s) for s in self.shape)
         if "shape" in self.extra:
             return tuple(self.extra["shape"])

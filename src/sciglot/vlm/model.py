@@ -150,7 +150,25 @@ class VisionLane(nn.Module):
             return self.vision(pixel_values=px).last_hidden_state
 
 
-LANES = {"fm": FMLane, "vision": VisionLane}
+class EmbeddingLane(nn.Module):
+    """Tokens precomputed by an external encoder (e.g. a foundation model from another package, run once at ingest)
+    and stored in the ArrayStore as one modality of shape [n_tokens, dim]; they go to the projector unchanged.
+
+        - {name: calo, kind: embedding, modality: tokens, dim: 260, projector: mlp}
+
+    Non-finite values become 0."""
+
+    def __init__(self, cfg: dict):
+        super().__init__()
+        self.cfg = cfg
+        self.d_in = int(cfg["dim"])
+        self.frozen = True
+
+    def forward(self, tokens: torch.Tensor):
+        return torch.nan_to_num(tokens.float(), nan=0.0, posinf=0.0, neginf=0.0)
+
+
+LANES = {"fm": FMLane, "vision": VisionLane, "embedding": EmbeddingLane}
 
 
 # ---------------------------------------------------------------- the model

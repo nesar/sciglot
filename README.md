@@ -34,7 +34,7 @@ language-model part).
 | **Adapters** | `sciglot/data/adapters` | `files` (npy/npz/HDF5/Parquet/CSV, no code) or your own registered adapter; split by random / column / **group hash** (sky patch, run, simulation box) |
 | **FoundationModel** | `sciglot/model/fm.py` | one token sequence over all modalities; masking curriculum = presets + modality dropout + token masking |
 | **TaskSet** | `sciglot/text/tasks.py` | Q/A templates with typed fields (`{z:.3f}` numeric, `{state}` categorical), derived facts (bins, expressions), conditional answer variants; parsers are generated from the templates |
-| **VLM** | `sciglot/vlm/model.py` | lanes (`fm`, `vision`) → projectors (`mlp` or `resampler`) → any HF causal LM; LoRA built in |
+| **VLM** | `sciglot/vlm/model.py` | lanes (`fm`, `vision`, `embedding`: tokens precomputed by an external encoder) → projectors (`mlp` or `resampler`) → any HF causal LM; LoRA built in |
 | **Training** | `sciglot/train/pretrain.py`, `sciglot/vlm/{train,grpo}.py` | DDP on torchrun / mpiexec (Aurora PALS, MPICH, OpenMPI) / SLURM; XPU, CUDA, MPS, CPU |
 
 ## Install
@@ -72,6 +72,7 @@ site paths (the examples write under `${SCIGLOT_WORK:-runs}`; quote such values 
 | `examples/supermock/` | simulated galaxy lightcone (SuperMock v3) | custom adapter + facts hook; spectra, photometry, histories, scalars, rendered g/r/i cutouts; FM + VLM with an `fm` lane and a SigLIP2 `vision` lane |
 | `examples/hep_jets/` | collider jet tagging (synthetic) | particle `set` modality, truth labels with `role: target`, `group` split by event, `files` adapter (no code), resampler projector |
 | `examples/lightcurves/` | astronomical time series (synthetic) | multiple `sequence` modalities with gaps, class + period tasks, `derive: bins` |
+| `examples/colliderml_calo/` | ColliderML calorimeter events (CERN Release 1, ttbar and ggF) | an external foundation model (the ssl_hep_np Transformer, pretrained with Point-MAE on Aurora) as the encoder: its tokens go in through an `embedding` lane; align → SFT → GRPO; deployment on raw hits |
 
 ### Notebooks
 Each example has a walkthrough notebook with figures, committed with its outputs so it can be read on GitHub
@@ -84,6 +85,7 @@ without running anything. Rebuild with `python examples/<name>/build_notebook.py
 | `examples/hep_jets/hep_jets_walkthrough.ipynb` | mean jet images per class, substructure, tagging / mass / pileup from constituents, masked-particle reconstruction, embeddings, VLM answers next to each jet, stage comparison |
 | `examples/lightcurves/lightcurves_walkthrough.ipynb` | light curves per class (raw + folded), class / period / amplitude, gap inpainting in both bands, embeddings, VLM answers next to each light curve |
 | `examples/supermock/supermock_walkthrough.ipynb` | g/r/i cutout gallery, SED / photometry / SFH, FM scatter plots, reconstructed SFH, MAH and SED curves, photo-z per redshift bin, VLM answers next to each cutout, stage comparison |
+| `examples/colliderml_calo/colliderml_calo_training.ipynb`, `colliderml_calo_deployment.ipynb` | backbone loss curve and linear probes, the 64 region tokens of an event, align / SFT / GRPO curves, per-stage evaluation, answers parsed into numbers; deployment: questions on raw test events, accuracy and time per event |
 
 ## Extending
 

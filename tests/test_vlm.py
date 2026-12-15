@@ -49,3 +49,35 @@ def test_vlm_lane_hidden_per_sample(toy_store, tiny_lm, tmp_path):
     assert b["shown"]["obs"] == [True, True]
     loss = model(b)
     assert torch.isfinite(loss)
+
+
+def test_embedding_lane(tiny_lm, tmp_path):
+    """Precomputed tokens of an external encoder: a store modality [n_tokens, dim] -> embedding lane -> projector."""
+    import numpy as np
+    from sciglot.data.store import StoreWriter
+    from sciglot.schema import Schema
+    schema = Schema.from_dict({"name": "ext", "object": "event", "modalities": {
+        "tokens": {"type": "embedding", "shape": [5, 7], "norm": "none", "role": "input", "dtype": "float16"},
+        "props": {"type": "scalars", "names": ["amp"], "role": "aux"}}})
+    rng = np.random.default_rng(0)
+    tok = rng.normal(size=(40, 5, 7)).astype(np.float32)
+    tok[0, 3:] = np.nan                                       # padded tokens of a small record
+    w = StoreWriter(tmp_path / "store", schema)
+    w.append({"tokens": tok, "props": tok[:, 0, :1].copy()}, split=np.zeros(40, np.int8))
+    w.close()
+    (tmp_path / "tasks.yaml").write_text(yaml.safe_dump(
+        {"object": "event", "tasks": [{"name": "amp", "answer": "The amplitude is {amp:.2f}."}], "caption": ["amp"]}))
+    cfg = {"store": str(tmp_path / "store"), "tasks": str(tmp_path / "tasks.yaml"), "out": str(tmp_path / "run"),
+           "llm": {"model_id": tiny_lm, "dtype": "float32"},
+           "lanes": [{"name": "ext", "kind": "embedding", "modality": "tokens", "dim": 7, "projector": "mlp"}],
+           "regimes": [{"name": "ext", "show": ["tokens"], "tasks": "all"}]}
+    model, data, _, _ = T.build(cfg)
+    b = data.build([(0, 0, "amp"), (1, 0, "amp")], model.encode_text, model.device)
+    assert b["lanes"]["ext"].shape == (2, 5, 7) and b["shown"]["ext"] == [True, True]
+    assert model.lane_tokens(b)["ext"].shape[:2] == (2, 5)
+    assert torch.isfinite(model(b))
+    # deployment path: tokens of a record that is not in the store
+    p, _ = model.encode_text(["What is the amplitude?"])
+    out = model.generate({"lanes": {"ext": torch.as_tensor(tok[2:3])}, "shown": {"ext": [True]}, "prompt_ids": p},
+                         max_new_tokens=4)
+    assert isinstance(out[0], str)

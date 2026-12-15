@@ -85,7 +85,7 @@ class QAData:
                     shown.append(any(k in r["show_spec"] for k in mods))
                 batch["lanes"][name] = {k: torch.cat(v) for k, v in parts.items()}
                 batch["shown"][name] = shown
-            else:                                          # vision lane on one image modality (raw values)
+            else:                                          # vision / embedding lane on one modality (raw values)
                 m = lane["modality"]
                 batch["lanes"][name] = torch.as_tensor(self.store.take(m, rows).astype(np.float32), device=device)
                 batch["shown"][name] = [m in r["show_spec"] for r in regs]
