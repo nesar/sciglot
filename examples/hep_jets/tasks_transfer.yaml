@@ -1,0 +1,43 @@
+# Held-out questions for evaluation only (never trained on): does the science-language model connect what the jet FM
+# perceives to what the language model knows? Each needs perception (mass, pT, class from the constituents) plus
+# knowledge or reasoning the training templates never taught: boson masses, unit conversion, rephrased questions.
+#   sciglot eval-vlm --config vlm.yaml --ckpt runs/<run>/final --regime constituents tasks=tasks_transfer.yaml
+# Answers are parsed leniently (first number; yes, no or the prong count anywhere in the answer), so the score is about content, not wording.
+object: jet
+derive:
+  mass_tev: {expr: "mass / 1000"}
+tasks:
+  - name: heavier_than_w                                  # knowledge: m_W = 80.4 GeV
+    questions: ["Is this {object} heavier than a W boson? Answer yes or no."]
+    answer:
+      - {when: "mass > 80.4", text: "Yes.", regex: "(?i)\\byes\\b"}
+      - {text: "No.", regex: "(?i)\\bno\\b"}
+  - name: near_z                                          # knowledge: m_Z = 91.2 GeV
+    questions: ["Is the mass of this {object} within 10 GeV of the Z boson mass? Answer yes or no."]
+    answer:
+      - {when: "math.fabs(mass - 91.19) < 10", text: "Yes.", regex: "(?i)\\byes\\b"}
+      - {text: "No.", regex: "(?i)\\bno\\b"}
+  - name: top_yesno                                       # the class question, rephrased as yes / no
+    questions: ["Could this {object} come from a top quark decay? Answer yes or no."]
+    answer:
+      - {when: "jet_class == 2", text: "Yes.", regex: "(?i)\\byes\\b"}
+      - {text: "No.", regex: "(?i)\\bno\\b"}
+  - name: prongs_digit                                    # the prongs question, answered as a digit
+    questions: ["How many hard prongs does this {object} have? Answer with a single digit."]
+    answer:
+      - {when: "jet_class == 0", text: "1", regex: "(?i)\\b(1|one)\\b"}
+      - {when: "jet_class == 1", text: "2", regex: "(?i)\\b(2|two)\\b"}
+      - {text: "3", regex: "(?i)\\b(3|three)\\b"}
+  - name: pt_above_half_tev                               # unit conversion: 0.5 TeV = 500 GeV
+    questions: ["Is the transverse momentum of this {object} above 0.5 TeV? Answer yes or no."]
+    answer:
+      - {when: "pt > 500", text: "Yes.", regex: "(?i)\\byes\\b"}
+      - {text: "No.", regex: "(?i)\\bno\\b"}
+  - name: mass_tev                                        # unit conversion; first number in the answer
+    questions: ["What is the mass of this {object} in TeV?"]
+    answer: "{mass_tev:.3f}"
+    metrics: {mass_tev: [mae, rel]}
+  - name: mass_paraphrase                                 # the mass question in other words
+    questions: ["How heavy is this {object}? Give the mass in GeV."]
+    answer: "{mass:.1f}"
+    metrics: {mass: [mae, rel]}

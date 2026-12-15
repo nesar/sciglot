@@ -28,7 +28,21 @@ Projectors end in a LayerNorm with a learned gain initialised to the LM's token-
 start at the scale the LM expects (without it, alignment at lr ~1e-3 diverged to NaN in bf16 within 50 steps on
 OLMo-1B); updates with non-finite (all-reduced) gradients are skipped and logged. Generation groups samples by length and never pads (left padding + fully-masked rows can produce NaN attention on
 some backends). Training sequences are right-padded to a multiple of 64 (`pad_to_multiple`): arbitrary
-lengths triggered a deterministic GPU page fault in LoRA SFT on Intel XPU. LoRA is built in (nn.Linear and GPT-2-style Conv1D); only projectors, markers and LoRA are saved.
+lengths triggered a deterministic GPU page fault in LoRA SFT on Intel XPU. LoRA is built in (nn.Linear and GPT-2-style Conv1D) and wraps only the LM's text decoder; only projectors, markers
+and LoRA are saved.
+
+LM backbones tested: OLMo-1B (`allenai/OLMo-1B-0724-hf`, transformers ≥ 4.45) and Gemma 4
+(`google/gemma-4-E2B` …, transformers ≥ 5). Gemma 4 needs three things that are generic in the code:
+* Its checkpoints load as the multimodal class (`Gemma4ForConditionalGeneration`, image and audio towers included);
+  the text decoder is found as `model.language_model`.
+* It multiplies token embeddings by √d inside the lookup, so the projector gain starts at the RMS of the *scaled*
+  embeddings (the module's `embed_scale`), not of the raw weight.
+* E2B/E4B add per-layer token embeddings looked up from token ids. Called with `inputs_embeds` alone, the LM would
+  try to recover the ids by comparing against the whole vocabulary (fails for lane tokens, and costs B·L·V·d memory),
+  so sciglot passes `per_layer_inputs` with the pad token at lane positions, as Gemma does for its own image tokens.
+
+A BOS token the tokenizer adds is kept at position 0, ahead of the lanes (Gemma's tokenizer adds `<bos>`; OLMo's adds
+none, so nothing changes for it).
 
 ## GRPO
 G samples per prompt, group-normalised advantages, per-token KL to the reference policy (k3 estimator), one on-policy
@@ -41,6 +55,7 @@ register more (interval scores for calibrated uncertainty, physical-consistency 
 * In-memory training data per rank (fast up to ~10⁷ records); the memory-mapped path works but is not prefetching.
   A streaming, prefetching loader is the next piece for 10⁸+ records.
 * No observational-noise model in the core: add noise as an augmentation hook or in the adapter.
-* Single-LM-per-run; tensor/pipeline parallelism for large LMs is out of scope (use DDP + LoRA for ≤ 8B).
+* Single-LM-per-run; tensor/pipeline parallelism for large LMs is out of scope (use DDP + LoRA while the bf16
+  weights fit one device: about 12B parameters on a 64 GB Intel Max tile).
 * The vision lane uses HF `AutoModel` towers with simple resize + mean/std preprocessing.
 * Interval / uncertainty answers: supported by templates (`{z_lo:.3f}`–`{z_hi:.3f}`) but no interval reward ships yet.

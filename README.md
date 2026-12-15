@@ -42,7 +42,7 @@ language-model part).
 ```bash
 # torch first (site build on HPC: Aurora frameworks module, Polaris conda, NERSC pytorch module, ...)
 pip install --no-deps -e .            # never let pip replace the accelerator torch
-pip install pyyaml numpy transformers safetensors pillow   # if not already present
+pip install pyyaml numpy transformers safetensors pillow   # if not already present (Gemma 4 needs transformers >= 5)
 pytest -q                             # CPU tests: every modality type, store, FM, tasks, VLM align/SFT/GRPO
 ```
 

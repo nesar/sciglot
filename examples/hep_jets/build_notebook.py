@@ -18,7 +18,7 @@ dataset-specific code.
 
 1. **Data**: jet images, substructure, and what separates the classes.
 2. **Foundation model**: tagging, jet mass and N-subjettiness from the raw constituents; reconstructing masked particles.
-3. **Language model**: a frozen jet FM → resampler → Qwen3-0.6B, asked about held-out jets.
+3. **Language model**: a frozen jet FM → resampler → OLMo-1B (AllenAI), asked about held-out jets.
 
 Run `./run_all.sh` first (CPU, minutes). Generation cells are faster on a GPU but also run on a CPU."""),
 code("""import json, os

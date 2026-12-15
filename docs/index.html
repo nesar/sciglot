@@ -3,502 +3,1445 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="claude:viewport-fit-sides" content="cover">
-<title>Multimodal fusion slides</title>
-<meta name="description" content="How multimodal scientific measurements are fused into a masked foundation model and then into a language model (sciglot).">
+<title>Multimodal fusion in sciglot</title>
+<meta name="claude:search" content="A paged technical walk-through of how sciglot fuses multimodal scientific records into a language model. Readers page through a side-bar of sections with plots, tables and code excerpts on tokenisation, masked pre-training, projectors, generated question-answer data, reward scoring and align, SFT and GRPO training. Light fog-and-brass documentation style, like a tutorial site or slide deck.">
+<meta name="description" content="Technical walk-through: early fusion in a masked multimodal foundation model, mid fusion into a causal language model, the generated question-answer data, and align / SFT / GRPO training (sciglot).">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3' y='5' width='4' height='14' rx='1' fill='%23a96b0e' opacity='.55'/%3E%3Crect x='10' y='5' width='4' height='14' rx='1' fill='%23a96b0e' opacity='.8'/%3E%3Cpath d='M17 12h4' stroke='%23a96b0e' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<!--
+  One file. Each <section class="page"> is one page: data-title is its name in the side bar, data-group its group.
+  Code blocks: <script type="text/x-code" data-lang="python" data-title="file" data-link="url"> ... </script>
+  (no HTML escaping needed inside). Figures: docs/img (docs/make_page_figures.py, docs/make_figures.py, notebooks).
+-->
 <style>
-/* VOICE work: a technical seminar deck for scientists and ML engineers
-   IDEA an engineering datasheet: every slide is one exact panel on one part of the fusion, with its equations and sizes
-   PICTURE the token pipeline drawn as coloured token strips (title), then each mechanism's own figure
-   COLOUR white slides on a dark surround, ink #0b0f1a, cobalt #1240e0 for structure, orange #f2541b only for answer tokens
-   TYPE Space Grotesk 600 headings, Inter text, JetBrains Mono for shapes and config
-   LAYOUT fixed 1600x900 canvas scaled to the window, one slide at a time; below 820px wide the slides reflow and stack */
-:root{color-scheme:light;--bg:#fff;--ink:#0b0f1a;--mute:#4a5368;--zone:#eef2ff;--rule:#d5dcf0;--cob:#1240e0;--hot:#f2541b;
---sed:#2f7d4f;--phot:#3f9a63;--sfh:#0f8fa6;--mah:#2aa6bd;--host:#66bfd0;--sca:#c48a00;--img:#8a4fd8;
---h1:64px;--h2:44px;--body:24px;--small:19px;--mono:19px}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:#151a2b;color:var(--ink);font:var(--body)/1.42 Inter,system-ui,sans-serif;overflow:hidden}
-h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;margin:0}
-h1{font-size:var(--h1)}
-h2{font-size:var(--h2);margin-bottom:22px}
-h3{font-size:26px;margin-bottom:8px}
-p{margin:0 0 12px}
-ul{margin:0 0 12px;padding-left:1.05em}li{margin:0 0 6px}
-b{font-weight:600}
-.slide{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:var(--bg);padding:56px 72px 48px;display:none;overflow:hidden;transform-origin:center}
-.slide.on{display:flex;flex-direction:column}
-.foot{position:absolute;left:72px;right:72px;bottom:18px;display:flex;justify-content:space-between;font-size:16px;color:var(--mute)}
-.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px}
-.g37{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,7fr);gap:40px}
-.g46{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:40px}
-.g55{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,5fr);gap:40px}
-.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px}
-.zone{background:var(--zone);border:1px solid var(--rule);border-radius:6px;padding:18px 22px}
-.small{font-size:var(--small);color:var(--mute)}
-.mono,code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em}
-.eq{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:var(--mono);background:var(--zone);border-left:4px solid var(--cob);padding:12px 16px;margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
-.k{color:var(--cob);font-weight:600}
-.hot{color:var(--hot);font-weight:600}
-img{display:block;max-width:100%;height:auto}
-table{border-collapse:collapse;width:100%;font-size:20px}
-th,td{padding:7px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
-th{font-weight:600;color:var(--mute);font-size:18px}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tight td,.tight th{padding:5px 8px}
-.chip{display:inline-flex;align-items:center;height:40px;padding:0 12px;border-radius:4px;font:500 19px Inter;color:#fff;white-space:nowrap}
-.mk{background:var(--ink);padding:0 9px}
-.txt{background:#fff;color:var(--ink);border:1px solid var(--rule)}
-.ans{background:var(--hot)}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.budget{display:flex;height:48px;border-radius:4px;overflow:hidden}
-.budget div{display:flex;align-items:center;justify-content:center;color:#fff;font:600 17px Inter}
-.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:17px;color:var(--mute);margin-top:8px}
-.legend i{display:inline-block;width:13px;height:13px;border-radius:2px;margin-right:6px;vertical-align:-1px}
-.qa td{font-size:18px;padding:4px 8px}.qa th{font-size:16px}
-.qa .a{color:var(--hot);font-weight:500}
-.cover{background:var(--cob);color:#fff}
-.cover .foot{color:#c6d2ff}
-.cover .lede{font-size:28px;line-height:1.38;color:#e3e9ff;max-width:1150px;margin-top:22px}
-.nav{position:fixed;right:16px;bottom:14px;display:flex;gap:8px;z-index:5}
-.nav button{font:500 15px Inter;height:40px;min-width:44px;border-radius:6px;border:1px solid #3a4466;background:#202742;color:#e8ecf7;cursor:pointer}
-.nav button:hover{background:#2c3557}
-.nav span{color:#a3acc2;font:500 15px Inter;align-self:center;padding:0 6px}
-@media (max-width:820px){
- :root{--h1:38px;--h2:28px;--body:16px;--small:14px;--mono:13px}
- body{overflow:auto;background:var(--bg)}
- .slide,.slide.on{position:static;display:block;width:auto;height:auto;transform:none!important;padding:28px max(16px,env(safe-area-inset-left,0px)) 40px;border-bottom:1px solid var(--rule)}
- .foot{position:static;margin-top:16px;font-size:13px}
- .g2,.g37,.g46,.g55,.g3{grid-template-columns:minmax(0,1fr);gap:18px}
- table{font-size:14px}th,td{padding:5px 4px}.qa td{font-size:13px}
- .chip{height:30px;font-size:13px;padding:0 8px}
- h3{font-size:19px}
- .nav{display:none}
- .scroll{overflow-x:auto}
+/* "Fog and brass" tokens */
+:root {
+  --bg0: #e1dfd8; --bg1: #eae8e1; --bg2: #f2f0ea; --bg3: #d3d0c7;
+  --line: #c2bfb5; --line-soft: #d2cfc6;
+  --text: #26292e; --text-dim: #5d6570; --text-faint: #8b919b;
+  --accent: #a96b0e; --accent-soft: rgba(169, 107, 14, 0.12); --accent-text: #8a5709;
+  --ok: #1e8a5c; --warn: #b4441c; --paper: #fdfcf9; --slate: #3f5f7f;
+  --code-bg: #2a2c30; --code-ink: #e6e3da;
+  --m-sed: #2f7d4f; --m-phot: #6aa77f; --m-sfh: #3f5f7f; --m-mah: #6f8fb0; --m-host: #a7b9cc; --m-sca: #a96b0e; --m-img: #7a5c99;
+  --shadow: 0 1px 2px rgba(38, 41, 46, .06), 0 4px 14px rgba(38, 41, 46, .05);
+  --shadow-lg: 0 2px 4px rgba(38, 41, 46, .05), 0 18px 48px rgba(38, 41, 46, .12);
+  --font-ui: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-serif: 'STIX Two Text', 'Times New Roman', Georgia, serif;
+  --radius: 10px; --radius-sm: 6px; --side: 272px; --top: 56px;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+html { scroll-padding-top: calc(var(--top) + 16px); }
+body { font-family: var(--font-ui); font-size: 15.5px; line-height: 1.6; color: var(--text); background: var(--bg0); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+code, pre, kbd { font-family: var(--font-mono); }
+:not(pre) > code { font-size: .86em; background: var(--bg2); border: 1px solid var(--line-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: .001s !important; animation: none !important; } }
+
+/* top bar */
+.topbar { position: sticky; top: 0; z-index: 20; height: var(--top); background: rgba(225, 223, 216, .86); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line-soft); display: flex; align-items: center; gap: 16px; padding-inline: 20px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 600; white-space: nowrap; min-width: 0; }
+.brand:hover { text-decoration: none; }
+.brand svg { width: 24px; height: 24px; flex-shrink: 0; }
+.brand .sep { color: var(--text-faint); font-weight: 400; }
+.brand .sub-b { color: var(--text-dim); font-weight: 400; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.counter { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-faint); margin-right: 6px; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; padding: 2px; background: var(--bg1); }
+.seg button { font: 500 13px var(--font-ui); color: var(--text-dim); background: none; border: 0; padding: 5px 11px; border-radius: 6px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--text); color: var(--bg2); }
+.icon-btn { display: none; font: 500 13px var(--font-ui); color: var(--text); background: var(--bg1); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; cursor: pointer; }
+.gh { color: var(--text-dim); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; }
+.gh:hover { background: var(--bg3); color: var(--text); }
+.gh svg { width: 18px; height: 18px; }
+.progress { position: absolute; left: 0; bottom: -1px; height: 2px; background: var(--accent); transition: width .25s ease; }
+body.all .progress { display: none; }
+
+/* layout */
+.layout { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: calc(100vh - var(--top)); }
+.side { position: sticky; top: var(--top); height: calc(100vh - var(--top)); overflow-y: auto; border-right: 1px solid var(--line-soft); padding: 22px 14px 40px; }
+.side .grp { font-family: var(--font-mono); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-faint); margin: 18px 10px 6px; }
+.side .grp:first-child { margin-top: 0; }
+.side a { display: grid; grid-template-columns: 26px 1fr; gap: 4px; align-items: baseline; color: var(--text-dim); font-size: 13.5px; line-height: 1.4; padding: 6px 10px; border-radius: var(--radius-sm); }
+.side a .n { font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); }
+.side a:hover { background: var(--bg3); color: var(--text); text-decoration: none; }
+.side a[aria-current="true"] { background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
+.side a[aria-current="true"] .n { color: var(--accent-text); }
+main { min-width: 0; }
+.page { max-width: 1100px; margin: 0 auto; padding: 52px 48px 40px; }
+body.paged .page:not(.on) { display: none; }
+body.paged .page.on { animation: fade .28s ease; }
+@keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+body.all .page { border-bottom: 1px solid var(--line-soft); padding-bottom: 64px; }
+body.all .pager { display: none; }
+
+/* headers */
+.kicker { font-family: var(--font-mono); font-size: 12px; letter-spacing: .06em; color: var(--accent-text); text-transform: uppercase; }
+h1 { font-family: var(--font-serif); font-weight: 500; font-size: clamp(34px, 5vw, 54px); line-height: 1.08; letter-spacing: -.012em; margin: 20px 0 18px; max-width: 19em; }
+h1 em, h2 em { font-style: italic; color: var(--accent-text); }
+h2 { font-family: var(--font-serif); font-weight: 500; font-size: clamp(26px, 3.2vw, 34px); line-height: 1.15; letter-spacing: -.01em; margin: 10px 0 12px; }
+.head { margin-bottom: 28px; }
+.sub { color: var(--text-dim); max-width: 74ch; font-size: 16px; }
+.lede { font-size: 18px; color: var(--text-dim); max-width: 64ch; }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; letter-spacing: .04em; color: var(--text-dim); border: 1px solid var(--line); background: var(--bg1); padding: 4px 10px; border-radius: 999px; }
+.eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.byline { font-size: 13px; color: var(--text-faint); margin-top: 14px; font-family: var(--font-mono); }
+.cover { padding-top: 64px; }
+
+/* body */
+.body > * + *, .col > * + *, .card > * + * { margin-top: 14px; }
+.body p, .col p { color: var(--text-dim); max-width: 76ch; }
+.body strong { color: var(--text); font-weight: 600; }
+.body h3 { font-size: 15.5px; font-weight: 600; margin-top: 26px; color: var(--text); }
+.body h3 + * { margin-top: 8px; }
+.body h4 { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--accent-text); font-weight: 500; margin-top: 24px; }
+.body h4 + * { margin-top: 8px; }
+.body ul { list-style: none; padding: 0; display: grid; gap: 7px; }
+.body ul li { position: relative; padding-left: 18px; color: var(--text-dim); font-size: 15px; }
+.body ul li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .75; }
+.body ul ul { margin-top: 6px; }
+.body ol { padding-left: 22px; color: var(--text-dim); display: grid; gap: 6px; }
+.body table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--bg1); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+.body th, .body td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); color: var(--text-dim); vertical-align: top; }
+.body th { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); font-weight: 500; background: var(--bg2); }
+.body td.n, .body th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-family: var(--font-mono); font-size: 13px; }
+.body td b { color: var(--text); font-weight: 600; }
+.body tr:last-child td { border-bottom: 0; }
+.tw { overflow-x: auto; border-radius: var(--radius); }
+.small { font-size: 13.5px !important; color: var(--text-faint) !important; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.grid.three { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.split.wl { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+.split.wr { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+@media (max-width: 1100px) { .split, .split.wl, .split.wr { grid-template-columns: 1fr; } }
+.grid > *, .split > * { min-width: 0; }
+.card { background: var(--bg1); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); }
+.card p, .card li { font-size: 14.5px; }
+.card h3 { font-family: var(--font-mono); font-size: 13.5px; font-weight: 500; margin: 0; color: var(--accent-text); }
+.card h3 + * { margin-top: 8px; }
+.note, .warn { display: flex; gap: 14px; align-items: flex-start; background: var(--paper); border: 1px solid var(--line-soft); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); padding: 12px 16px; font-size: 14.5px; }
+.warn { border-left-color: var(--warn); }
+.note > .ico, .warn > .ico { width: 18px; height: 18px; flex-shrink: 0; margin-top: 3px; color: var(--accent-text); }
+.warn > .ico { color: var(--warn); }
+.note > div, .warn > div { min-width: 0; flex: 1; }
+.note p, .warn p { font-size: 14.5px; }
+.note > div > * + *, .warn > div > * + * { margin-top: 6px; }
+.eq { font-family: var(--font-mono); font-size: 13.5px; line-height: 1.7; background: var(--paper); border: 1px solid var(--line-soft); border-left: 3px solid var(--slate); border-radius: var(--radius-sm); padding: 12px 16px; white-space: pre-wrap; overflow-x: auto; color: var(--text); }
+kbd { font-size: 11.5px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--bg2); border-radius: 4px; padding: 0 5px; color: var(--text-dim); }
+.keys { font-size: 13px !important; color: var(--text-faint) !important; }
+
+/* steps */
+.steps { display: grid; gap: 0; }
+.step { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line-soft); }
+.step:first-child { padding-top: 0; }
+.step:last-child { border-bottom: 0; }
+.step .num { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg2); display: grid; place-items: center; font-family: var(--font-mono); font-size: 13px; color: var(--accent-text); }
+.step h3 { margin-top: 4px !important; font-size: 15px; }
+.step p, .step li { font-size: 14.5px; }
+.step > div > * + * { margin-top: 6px; }
+
+/* code */
+.code { position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: var(--radius-sm); font-size: 12.8px; line-height: 1.6; box-shadow: var(--shadow); }
+.code .fn { display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-bottom: 1px solid rgba(255,255,255,.08); font: 500 12px var(--font-mono); color: #bdb9ae; padding-right: 64px; }
+.code .fn a { color: #d9a24a; }
+.code .fn .dotc { width: 7px; height: 7px; border-radius: 50%; background: #d9a24a; opacity: .8; flex-shrink: 0; }
+.code pre { padding: 12px 16px; overflow-x: auto; }
+.hljs-comment, .hljs-quote, .hljs-meta { color: #8f959e; }
+.hljs-keyword, .hljs-built_in, .hljs-literal, .hljs-selector-tag, .hljs-section, .hljs-name { color: #e0a86b; }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute { color: #b7c78f; }
+.hljs-number, .hljs-symbol, .hljs-variable, .hljs-template-variable, .hljs-subst { color: #d6b98c; }
+.hljs-title, .hljs-title.function_, .hljs-title.class_ { color: #e6e3da; }
+.hljs-attr, .hljs-type, .hljs-params { color: #c9c4b8; }
+.hljs-doctag, .hljs-decorator, .hljs-meta .hljs-keyword { color: #9cb8d6; }
+.hljs-bullet, .hljs-link { color: #d9a24a; }
+.copy { position: absolute; top: 5px; right: 8px; font: 500 11px var(--font-ui); color: #bdb9ae; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 5px; padding: 3px 8px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.code:hover .copy, .copy:focus-visible { opacity: 1; }
+@media (hover: none) { .copy { opacity: 1; } }
+details.more { background: var(--bg1); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); }
+details.more > summary { cursor: pointer; padding: 8px 14px; font: 500 13px var(--font-mono); color: var(--accent-text); list-style: none; }
+details.more > summary::before { content: '▸ '; }
+details.more[open] > summary::before { content: '▾ '; }
+details.more > .code { border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+
+/* figures */
+figure.fig .frame { background: var(--paper); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); overflow-x: auto; }
+figure.fig img { display: block; margin: 0 auto; border-radius: 3px; height: auto; cursor: zoom-in; }
+figure.fig figcaption { font-size: 12.5px; color: var(--text-faint); margin-top: 8px; text-align: center; max-width: none; }
+figure.fig svg { display: block; width: 100%; height: auto; }
+.lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(38,41,46,.82); display: grid; place-items: center; padding: 24px; cursor: zoom-out; overflow: auto; }
+.lightbox img { max-width: 96vw; max-height: 94vh; background: #fff; border-radius: 6px; }
+
+/* token strips */
+.strip { display: flex; height: 34px; border-radius: 5px; overflow: hidden; }
+.strip div { display: flex; align-items: center; justify-content: center; color: #fff; font: 500 12.5px var(--font-mono); min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--text-dim); margin-top: 8px !important; }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.chip { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 4px; font: 500 13px var(--font-ui); color: #fff; white-space: nowrap; }
+.chip.mk { background: #3b3e44; font-family: var(--font-mono); padding: 0 8px; }
+.chip.tx { background: var(--paper); color: var(--text); border: 1px solid var(--line); }
+.chip.an { background: var(--warn); }
+.qa td.a { color: var(--warn); font-weight: 500; }
+.tag { display: inline-block; font: 500 11px var(--font-mono); padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg2); color: var(--text-dim); }
+.tag.on { background: var(--accent-soft); color: var(--accent-text); border-color: rgba(169,107,14,.35); }
+.tag.off { color: var(--text-faint); }
+
+/* SVG diagram */
+.dg text { font-family: var(--font-ui); }
+.dg .t { font-size: 13px; font-weight: 600; fill: var(--text); }
+.dg .tl { font-size: 11.5px; fill: var(--text-dim); }
+.dg .tm { font-family: var(--font-mono); font-size: 11px; fill: var(--accent-text); }
+.dg .tw { font-size: 13px; font-weight: 600; fill: #fff; }
+.dg .tws { font-size: 11px; fill: rgba(255,255,255,.85); }
+.dg .box { fill: var(--bg2); stroke: var(--line); }
+.dg .box2 { fill: var(--paper); stroke: var(--accent); }
+.dg .fillA { fill: var(--accent); }
+.dg .fillD { fill: #3b3e44; }
+.dg .ln { stroke: var(--text-faint); stroke-width: 1.3; fill: none; }
+
+/* pager */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 52px; padding-top: 22px; border-top: 1px solid var(--line-soft); }
+.pager a { display: block; border: 1px solid var(--line-soft); background: var(--bg1); border-radius: var(--radius); padding: 12px 16px; color: var(--text); transition: border-color .15s, background .15s; }
+.pager a:hover { text-decoration: none; border-color: var(--text-faint); background: var(--paper); }
+.pager .lbl { display: block; font-family: var(--font-mono); font-size: 11.5px; color: var(--text-faint); letter-spacing: .04em; margin-bottom: 2px; }
+.pager .nx { text-align: right; grid-column: 2; }
+.pager .ttl { font-weight: 500; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .side { position: fixed; z-index: 30; top: var(--top); left: 0; width: min(320px, 86vw); background: var(--bg0); box-shadow: var(--shadow-lg); transform: translateX(-102%); transition: transform .2s ease; }
+  body.nav-open .side { transform: none; }
+  .icon-btn { display: inline-block; }
+  .page { padding: 32px 16px 32px; }
+  .brand .sub-b, .brand .sep, .counter { display: none; }
+}
+@media (max-width: 520px) {
+  .brand-t, .gh { display: none; }
+  .topbar { padding-inline: 12px; gap: 8px; }
+  .pager { grid-template-columns: 1fr; } .pager .nx { grid-column: 1; }
 }
 </style>
 </head>
-<body>
+<body class="paged">
 
-<section class="slide cover" id="1">
-  <div style="margin-top:20px">
-    <h1 style="max-width:1300px">Fusing multimodal scientific measurements into a language model</h1>
-    <p class="lede">Early fusion: one masked transformer encoder over tokens from every modality (spectra, photometry, histories, images, particle sets, catalogue values).
-      Mid fusion: its hidden states, projected into a causal language model's embedding space as a prefix of soft tokens, trained in three stages.</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="0 0 24 24"><rect x="3" y="5" width="4" height="14" rx="1" fill="#a96b0e" opacity=".55"/><rect x="10" y="5" width="4" height="14" rx="1" fill="#a96b0e" opacity=".8"/><path d="M17 12h4" stroke="#a96b0e" stroke-width="2"/></symbol>
+    <symbol id="i-gh" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5a9.5 9.5 0 0 0-3 18.5c.5.1.6-.2.6-.5v-1.7c-2.6.6-3.2-1.2-3.2-1.2-.4-1.1-1-1.4-1-1.4-.9-.6 0-.6 0-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1 2.8.8.1-.6.3-1 .6-1.3-2.1-.2-4.3-1-4.3-4.7 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.5 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.3.2 2.3.1 2.5.6.7 1 1.5 1 2.6 0 3.7-2.2 4.5-4.3 4.7.3.3.6.9.6 1.8v2.7c0 .3.2.6.7.5A9.5 9.5 0 0 0 12 2.5Z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.2v.1"/></symbol>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#8b919b"/></marker>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <button class="icon-btn" id="nav-toggle" type="button" aria-expanded="false" aria-controls="side">Contents</button>
+  <a class="brand" href="#cover"><svg><use href="#logo"/></svg><span class="brand-t">sciglot</span><span class="sep">/</span><span class="sub-b">multimodal fusion, technical walk-through</span></a>
+  <div class="top-right">
+    <span class="counter" id="counter"></span>
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" id="v-paged" aria-pressed="true">Pages</button>
+      <button type="button" id="v-all" aria-pressed="false">Scroll</button>
+    </div>
+    <a class="gh" href="https://github.com/nesar/sciglot" aria-label="GitHub repository"><svg><use href="#i-gh"/></svg></a>
   </div>
-  <svg viewBox="0 0 1460 330" style="width:100%;margin-top:auto" role="img" aria-label="Records are tokenised into one sequence, encoded, projected and read by a language model">
-    <defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#fff"/></marker></defs>
-    <g font-family="Inter" font-size="19" fill="#fff">
-      <text x="0" y="22" font-weight="600">record</text>
-      <text x="270" y="22" font-weight="600">tokens (168), one sequence</text>
-      <text x="820" y="22" font-weight="600">language-model input</text>
-      <text x="0" y="300" fill="#c6d2ff" font-size="17">SED · photometry · SFH · halo histories · scalars · cutout</text>
-      <text x="270" y="166" fill="#c6d2ff" font-size="17">masked transformer encoder (FM), frozen after pre-training</text>
-      <text x="270" y="300" fill="#c6d2ff" font-size="17">hidden states, 168 × 384</text>
-      <text x="820" y="166" fill="#c6d2ff" font-size="17">projector → soft tokens + question → frozen LM (+ LoRA)</text>
-    </g>
-    <g stroke="#fff" stroke-width="2.4" fill="none">
-      <path d="M0 110 C30 92,50 128,80 100 S140 80,180 96 220 112,240 100"/>
-      <path d="M0 250 L50 228 L80 236 L120 210 L160 216 L200 196 L240 202"/>
-    </g>
-    <g fill="#fff"><circle cx="20" cy="160" r="4"/><circle cx="50" cy="176" r="4"/><circle cx="80" cy="166" r="4"/><circle cx="110" cy="190" r="4"/><circle cx="140" cy="176" r="4"/></g>
-    <rect x="170" y="140" width="70" height="56" rx="3" fill="#ffffff2e" stroke="#fff"/><circle cx="205" cy="168" r="13" fill="#ffffffaa"/>
-    <g id="t-in"></g>
-    <rect x="270" y="122" width="500" height="22" rx="3" fill="#ffffff26" stroke="#fff" stroke-width="1.2"/>
-    <path d="M520 98 V118 M520 148 V196" stroke="#fff" stroke-width="2" marker-end="url(#ar)"/>
-    <g id="t-hid"></g>
-    <path d="M780 222 C800 222,800 74,816 74" stroke="#fff" stroke-width="2" fill="none" marker-end="url(#ar)"/>
-    <g id="t-lm"></g>
-    <rect x="820" y="122" width="640" height="22" rx="3" fill="#ffffff26" stroke="#fff" stroke-width="1.2"/>
-    <path d="M1140 148 V196" stroke="#fff" stroke-width="2" marker-end="url(#ar)"/>
-    <rect x="820" y="200" width="640" height="50" rx="5" fill="#f2541b"/>
-    <text x="1140" y="232" text-anchor="middle" font-family="Inter" font-size="20" fill="#fff">“The redshift is z = 0.619.”  → parsed → scored against the truth</text>
-  </svg>
-  <div class="foot"><span>sciglot · github.com/nesar/sciglot</span><span>1</span></div>
-</section>
+  <div class="progress" id="progress"></div>
+</header>
 
-<section class="slide" id="2">
-  <h2>Data: one record per object, several modalities each</h2>
-  <table class="tight">
-    <tr><th>dataset</th><th>origin</th><th class="n">records (train / val / test)</th><th>modalities per record</th><th>split</th></tr>
-    <tr><td><b>SuperMock v3</b> galaxies</td><td>simulated lightcone, supermock3d viewer subsample (SPHEREx-bright)</td><td class="n">245,153 / 29,130 / 31,047</td><td>SED (500 λ), photometry (118 bands), SFH (117 ages), own and host halo mass histories (101), 23 catalogue scalars, g/r/i cutout 3×64×64</td><td>RA wedges of 36°: test and val are unseen sky</td></tr>
-    <tr><td><b>Boosted jets</b></td><td>synthetic, <code>make_jets.py</code> (QCD, W→qq, t→bqq)</td><td class="n">24,000 / 3,000 / 3,080</td><td>≤ 64 constituents × [log pT, Δη, Δφ, log E]; 6 jet scalars; pileup level; class (never shown)</td><td>grouped by event</td></tr>
-    <tr><td><b>Light curves</b></td><td>synthetic, <code>make_lightcurves.py</code> (constant, pulsator, eclipsing binary, flare)</td><td class="n">16,000 / 2,000 / 1,978</td><td>r-band Δmag and g−r, 200 samples over 100 d with seasonal gaps; period, amplitude, mean mag, SNR; class</td><td>random</td></tr>
-  </table>
-  <img src="img/record.png" alt="One SuperMock galaxy: SED, photometry, star-formation history, halo mass history and g/r/i cutout" style="margin-top:22px">
-  <p class="small" style="margin-top:12px"><b>Cutouts</b> are rendered from the catalogue (the mock has no simulated morphology): bulge (Sérsic n = 4) + disk (n = 1), B/T rising with quenching and mass,
-    half-light radii from the van der Wel+14 size–mass relations, LSST pixels (0.2″) and per-band PSF (0.71–0.80″), fluxes equal to the galaxy's own g, r, i magnitudes.
-    SEDs, photometry and cutouts are noiseless, so all errors below are optimistic.</p>
-  <div class="foot"><span>data</span><span>2</span></div>
-</section>
+<div class="layout">
+<nav class="side" id="side" aria-label="Pages"></nav>
+<main id="main">
 
-<section class="slide" id="3">
-  <h2>Where fusion happens, and the vocabulary</h2>
-  <div class="g2">
-    <div class="zone">
-      <h3>1 · Early fusion: in the foundation model (FM)</h3>
-      <p>Each modality is cut into <b>tokens</b> (fixed-width vectors, d = 384). All 168 tokens of a galaxy form <b>one sequence</b>; a bidirectional transformer encoder (8 layers, 6 heads, 14.6M parameters) attends across all of them.
-      It is trained by <b>masked reconstruction</b>: hide some tokens, predict their values from the rest.</p>
-      <p class="small">Every modality can then be predicted from every other. After pre-training the FM is <b>frozen</b> (its weights are not updated again).</p>
+<!-- ================================================================== 01 -->
+<section class="page cover" id="cover" data-title="Cover" data-group="Overview">
+  <span class="eyebrow"><span class="dot"></span>sciglot · technical walk-through</span>
+  <h1>Multimodal scientific records into a language model: <em>early</em> and <em>mid</em> fusion</h1>
+  <p class="lede">A masked transformer encodes all modalities of a record in one token sequence. A small projector maps its outputs into the input space of a causal language model. The language model then answers questions about the record in text. All numbers on these pages come from runs of the code in this repository.</p>
+  <div class="body" style="margin-top:34px">
+    <figure class="fig"><div class="frame">
+      <svg class="dg" viewBox="0 0 1000 250" role="img" aria-label="Pipeline: record, tokenizers, foundation model, projector, language model, parser and score">
+        <rect class="box" x="6" y="40" width="132" height="150" rx="8"/>
+        <text class="t" x="20" y="64">record</text>
+        <text class="tl" x="20" y="86">SED · photometry</text><text class="tl" x="20" y="104">SFH · halo histories</text>
+        <text class="tl" x="20" y="122">catalogue scalars</text><text class="tl" x="20" y="140">g/r/i cutout</text>
+        <text class="tm" x="20" y="174">7 modalities</text>
+        <rect class="box" x="170" y="40" width="150" height="150" rx="8"/>
+        <text class="t" x="184" y="64">tokenizers</text>
+        <text class="tl" x="184" y="86">one per modality type</text><text class="tl" x="184" y="104">value + validity bit</text><text class="tl" x="184" y="122">hidden → mask vector</text>
+        <text class="tm" x="184" y="174">168 tokens × 384</text>
+        <rect class="fillD" x="352" y="40" width="160" height="150" rx="8"/>
+        <text class="tw" x="366" y="64">foundation model</text>
+        <text class="tws" x="366" y="86">8-layer encoder</text><text class="tws" x="366" y="104">masked reconstruction</text><text class="tws" x="366" y="122">frozen after stage 0</text>
+        <text class="tws" x="366" y="174">early fusion</text>
+        <rect class="box2" x="544" y="40" width="130" height="150" rx="8"/>
+        <text class="t" x="558" y="64">projector</text>
+        <text class="tl" x="558" y="86">MLP 384→4096→2048</text><text class="tl" x="558" y="104">output gain at LM</text><text class="tl" x="558" y="122">embedding RMS</text>
+        <text class="tm" x="558" y="174">mid fusion</text>
+        <rect class="fillD" x="706" y="40" width="140" height="150" rx="8"/>
+        <text class="tw" x="720" y="64">OLMo-1B</text>
+        <text class="tws" x="720" y="86">soft tokens + question</text><text class="tws" x="720" y="104">frozen base</text><text class="tws" x="720" y="122">+ LoRA (stages 2, 3)</text>
+        <text class="tws" x="720" y="174">causal LM</text>
+        <rect class="fillA" x="878" y="40" width="116" height="150" rx="8"/>
+        <text class="tw" x="890" y="64">answer text</text>
+        <text class="tws" x="890" y="86">"z = 0.152."</text><text class="tws" x="890" y="104">→ regex parse</text><text class="tws" x="890" y="122">→ score vs truth</text>
+        <path class="ln" d="M138 115H166" marker-end="url(#ah)"/><path class="ln" d="M320 115H348" marker-end="url(#ah)"/>
+        <path class="ln" d="M512 115H540" marker-end="url(#ah)"/><path class="ln" d="M674 115H702" marker-end="url(#ah)"/><path class="ln" d="M846 115H874" marker-end="url(#ah)"/>
+        <rect class="box" x="352" y="206" width="160" height="38" rx="8"/><text class="t" x="366" y="230">SigLIP2 vision tower</text>
+        <path class="ln" d="M72 190V225H348" marker-end="url(#ah)"/><path class="ln" d="M512 225H609V194" marker-end="url(#ah)"/>
+        <text class="tl" x="160" y="220">cutout, second lane</text>
+      </svg>
+    </div><figcaption>Two encoders ("lanes") feed the language model: the foundation model for all modalities, a pretrained image encoder for the cutout.</figcaption></figure>
+    <div class="grid three">
+      <div class="card"><h3>0 · pre-train the FM</h3><p>Masked reconstruction across all modalities. Output: one vector per token that contains information from every modality.</p></div>
+      <div class="card"><h3>1–2 · align, SFT</h3><p>Train the projector, then LoRA adapters, on question–answer pairs that the code generates from catalogue values.</p></div>
+      <div class="card"><h3>3 · GRPO</h3><p>Sample several answers, parse and score them against the truth, and move the model toward the answers that score higher.</p></div>
     </div>
-    <div class="zone">
-      <h3>2 · Mid fusion: into the language model (LM)</h3>
-      <p>The FM's <b>hidden states</b> (its output vector per token) are mapped by a small trainable <b>projector</b> into the LM's <b>embedding space</b>: the 2048-d vectors OLMo-1B looks up for its own text tokens.</p>
-      <p>The results are <b>soft tokens</b>: continuous vectors placed in front of the question, read by the LM like words but not corresponding to any word.</p>
-    </div>
+    <p class="keys">Use <kbd>←</kbd> <kbd>→</kbd> to change pages. "Scroll" shows all pages on one page. Click a figure to enlarge it. Main example: SuperMock v3 galaxies. Appendix: ColliderML calorimeter events, jets, light curves.</p>
   </div>
-  <table class="tight" style="margin-top:24px">
-    <tr><th style="width:230px">term</th><th>meaning here</th></tr>
-    <tr><td>modality</td><td>one typed array of a record (an SED, a cutout, a particle set) declared in the schema YAML</td></tr>
-    <tr><td>preset</td><td>a named condition "what is shown", e.g. <code>observation = {sed, phot}</code>; used in pre-training, evaluation and LM training</td></tr>
-    <tr><td>lane</td><td>one encoder feeding the LM: the FM, or a pretrained image encoder ("vision tower", slide 7)</td></tr>
-    <tr><td>LoRA</td><td>low-rank adapter: frozen weight W gets a trainable update (α/r)·BA with rank r ≪ d, so the LM can adapt with few parameters</td></tr>
-  </table>
-  <div class="foot"><span>overview</span><span>3</span></div>
 </section>
 
-<section class="slide" id="4">
-  <h2>Tokenisation: each value travels with its validity bit</h2>
-  <div class="g55">
-    <div>
-      <p>For token t of modality k, take its P normalised values v ∈ ℝᴾ and the mask m ∈ {0,1}ᴾ (1 = observed, NaN in the data → 0):</p>
-      <div class="eq">e_t = W_k [ v ⊙ m ; m ] + τ_k + p_t
-W_k ∈ ℝ^(d × 2P),  τ_k type embedding,  p_t position</div>
-      <ul>
-        <li><b>Hidden or empty token:</b> e_t = μ_k, a learned mask vector. Tokens with no observed value are hidden automatically, so gaps, truncation, padding and "not shown" are one mechanism; nothing is imputed.</li>
-        <li><b>Sets</b> (particles): one token per item; a hidden item keeps its anchor features, e_t = μ_k + A[a ⊙ m_a ; m_a] with a = (Δη, Δφ). Ordered sets use item order as position, unordered sets have none.</li>
-        <li><b>Normalisation:</b> per-feature z-score from the training split; asinh for images.</li>
-        <li><b>Heads:</b> a linear map d → P per modality (regression, MSE) or class logits (cross-entropy).</li>
-      </ul>
+<!-- ================================================================== 02 -->
+<section class="page" id="overview" data-title="Fusion points and terms" data-group="Overview">
+  <div class="head"><div class="kicker">overview</div><h2>Two fusion points, four training stages, one set of terms</h2>
+  <p class="sub">Early fusion mixes modalities inside one encoder. Mid fusion connects that encoder to a language model through continuous input vectors. Each stage trains a different set of weights.</p></div>
+  <div class="body">
+    <div class="split">
+      <div class="col">
+        <h4>early fusion (foundation model, FM)</h4>
+        <ul>
+          <li>Each modality becomes a set of <b>tokens</b>: fixed-width vectors (d = 384).</li>
+          <li>All tokens of one record form <b>one sequence</b>. A bidirectional encoder attends across all of them.</li>
+          <li>Training hides some tokens and predicts their values from the others.</li>
+          <li>Result: any modality can be predicted from any other. The output vectors carry this cross-modal information.</li>
+        </ul>
+        <h4>mid fusion (language model, LM)</h4>
+        <ul>
+          <li>A trainable <b>projector</b> maps each FM output vector to a 2048-d vector in the LM input space.</li>
+          <li>These <b>soft tokens</b> go in front of the question. The LM reads them like word embeddings. They do not correspond to words.</li>
+          <li>The LM writes the answer as text. A parser converts the text back to numbers for scoring.</li>
+        </ul>
+      </div>
+      <div class="col">
+        <div class="tw"><table>
+          <tr><th>term</th><th>meaning on these pages</th></tr>
+          <tr><td>modality</td><td>one typed array of a record (SED, cutout, particle set), declared in the schema</td></tr>
+          <tr><td>hidden token</td><td>a token replaced by a learned mask vector: masked, not shown, or without valid values</td></tr>
+          <tr><td>preset</td><td>a named set of shown modalities, e.g. <code>observation = {sed, phot}</code></td></tr>
+          <tr><td>lane</td><td>one encoder that feeds the LM (FM, vision tower, or precomputed embeddings)</td></tr>
+          <tr><td>regime</td><td>a preset plus the list of tasks asked under it, with a sampling weight</td></tr>
+          <tr><td>fact</td><td>one true value of a record (catalogue value or derived quantity)</td></tr>
+          <tr><td>task</td><td>a question set plus one answer template with fields filled from facts</td></tr>
+          <tr><td>LoRA</td><td>low-rank adapter: frozen W plus trainable (α/r)·BA, rank r ≪ d</td></tr>
+        </table></div>
+      </div>
     </div>
-    <div>
-      <table class="tight">
-        <tr><th>modality</th><th>type</th><th class="n">values / token</th><th class="n">tokens</th></tr>
-        <tr><td>SED</td><td>sequence, 500 λ</td><td class="n">25</td><td class="n">20</td></tr>
-        <tr><td>photometry</td><td>sequence, 118</td><td class="n">6</td><td class="n">20</td></tr>
-        <tr><td>SFH</td><td>sequence, 117</td><td class="n">8</td><td class="n">15</td></tr>
-        <tr><td>halo MAH, host MAH</td><td>sequence, 101</td><td class="n">8</td><td class="n">13 + 13</td></tr>
-        <tr><td>catalogue</td><td>scalars</td><td class="n">1</td><td class="n">23</td></tr>
-        <tr><td>cutout</td><td>image 3×64×64</td><td class="n">8×8×3 = 192</td><td class="n">64</td></tr>
-      </table>
-      <div class="budget" id="budget" style="margin-top:22px"></div>
-      <div class="legend" id="blegend"></div>
-      <p class="small" style="margin-top:12px">168 tokens per galaxy. Sequences are padded with NaN to a multiple of the patch length; the padding is simply invalid. Auxiliary values (sky position, morphology parameters) are kept as facts for text but never tokenised.</p>
-    </div>
+    <h4>what each stage trains (SuperMock)</h4>
+    <div class="tw"><table>
+      <tr><th>component</th><th class="n">parameters</th><th>0 · FM pre-train</th><th>1 · align</th><th>2 · SFT</th><th>3 · GRPO</th></tr>
+      <tr><td>FM: tokenizers, encoder, heads</td><td class="n">14.6M</td><td><span class="tag on">trained</span></td><td><span class="tag off">frozen</span></td><td><span class="tag off">frozen</span></td><td><span class="tag off">frozen</span></td></tr>
+      <tr><td>SigLIP2-base vision tower</td><td class="n">~93M</td><td>–</td><td><span class="tag off">frozen</span></td><td><span class="tag off">frozen</span></td><td><span class="tag off">frozen</span></td></tr>
+      <tr><td>projectors + lane markers</td><td class="n">15.75M</td><td>–</td><td><span class="tag on">trained</span></td><td><span class="tag on">trained</span></td><td><span class="tag off">frozen*</span></td></tr>
+      <tr><td>LoRA r = 16 on 112 LM linear layers</td><td class="n">12.06M</td><td>–</td><td>–</td><td><span class="tag on">trained</span></td><td><span class="tag on">trained</span></td></tr>
+      <tr><td>OLMo-1B base weights</td><td class="n">1.18B</td><td>–</td><td><span class="tag off">frozen</span></td><td><span class="tag off">frozen</span></td><td><span class="tag off">frozen</span></td></tr>
+    </table></div>
+    <p class="small">* GRPO trains LoRA only unless <code>grpo.train_projectors: true</code>. Checkpoints hold only the trained tensors (60–90 MB).</p>
   </div>
-  <div class="foot"><span>foundation model · tokens</span><span>4</span></div>
 </section>
 
-<section class="slide" id="5">
-  <h2>Pre-training objective: a masking curriculum over modalities</h2>
-  <div class="g46">
-    <div>
-      <p>For each training example, choose hidden tokens H:</p>
-      <ul>
-        <li>with probability 0.4, a <b>preset</b> (observation 0.6, image only 0.2, observation + image 0.2): hide everything it does not show, so the inference questions are rehearsed;</li>
-        <li>otherwise drop each modality with probability 0.3, then hide a fraction r ~ U(0.15, 0.6) of the remaining tokens.</li>
-      </ul>
-      <div class="eq">L = Σ_k  w_k · mean_{(t,j) ∈ H_k, m_tj = 1} ( ŷ_tj − y_tj )²
-      (cross-entropy for categorical k)</div>
-      <p class="small">Only hidden and observed entries are scored. Modalities with role <code>target</code> are always hidden; <code>input</code> ones (the cutout) are never a loss.
-      8000 steps, batch 128 per GPU × 12, AdamW 3×10⁻⁴, cosine schedule: 26 min on one Aurora node.</p>
-      <p class="small"><b>Inference</b> with a preset: shown entries pass through unchanged, hidden ones come from the heads.</p>
-    </div>
-    <div>
-      <img src="img/masking.png" alt="Tokens shown (coloured) and hidden (grey) for ten sampled training examples">
-      <p class="small" style="margin-top:8px">Ten sampled examples: coloured = shown, grey = hidden. Rows 1–4 and 6 drew a preset (observation; row 4 observation + image); the others drew modality dropout plus random token masking.</p>
-    </div>
-  </div>
-  <div class="foot"><span>foundation model · objective</span><span>5</span></div>
-</section>
-
-<section class="slide" id="6">
-  <h2>What the FM infers once modalities share one encoder</h2>
-  <div class="g37" style="grid-template-columns:minmax(0,6.2fr) minmax(0,3.8fr)">
-    <img src="img/recon.png" alt="SED predicted from the cutout alone; SFH and halo history predicted from SED and photometry, three test galaxies">
-    <div>
-      <p>Same checkpoint, different presets at inference. Top: the full 500-point SED from the <span style="color:var(--hot);font-weight:600">cutout alone</span>. Middle and bottom: star-formation and halo histories from <span class="k">SED + photometry</span>.</p>
-      <table class="tight">
-        <tr><th>test sky, 31k galaxies</th><th class="n">SED + phot</th><th class="n">cutout</th></tr>
-        <tr><td>photo-z NMAD</td><td class="n">0.0046</td><td class="n">0.021</td></tr>
-        <tr><td>outlier fraction</td><td class="n">0.000</td><td class="n">0.003</td></tr>
-        <tr><td>log M* MAE [dex]</td><td class="n">0.029</td><td class="n">0.139</td></tr>
-        <tr><td>log sSFR MAE</td><td class="n">0.110</td><td class="n">0.226</td></tr>
-        <tr><td>log M_halo MAE</td><td class="n">0.151</td><td class="n">0.231</td></tr>
-        <tr><td>central / satellite acc</td><td class="n">0.872</td><td class="n">0.716</td></tr>
-      </table>
-      <p class="small" style="margin-top:10px">NMAD = 1.4826 · median |Δz| / (1+z); outlier: |Δz|/(1+z) &gt; 0.15. The earlier spectra-only GalaxyFM reached 0.0040 / 0.026 dex: adding the image costs ~10 % on these.</p>
-    </div>
-  </div>
-  <div class="foot"><span>foundation model · results</span><span>6</span></div>
-</section>
-
-<section class="slide" id="7">
-  <h2>Lanes and projectors: from encoder outputs to soft tokens</h2>
-  <div class="g2">
-    <div class="zone">
-      <h3>FM lane</h3>
-      <p>The frozen FM is run on the modalities the example shows (the rest enter as missing, hence hidden). Its output H ∈ ℝ^(168×384): one vector per token.</p>
-      <h3 style="margin-top:14px">Vision lane</h3>
-      <p>A <b>vision tower</b> is the image encoder of a pretrained vision–language model; here SigLIP2-base/16, a ViT trained on web image–text pairs, frozen.
-      The cutout is mapped to RGB (Lupton asinh), resized 64 → 224 px; the ViT cuts it into 14 × 14 squares of 16 × 16 px, each becoming one <b>patch token</b>: output 196 × 768.</p>
-    </div>
-    <div>
-      <p><b>MLP projector</b> (one LM token per lane token):</p>
-      <div class="eq">s = g · LN₀( W₂ GELU( W₁ LN(h) ) )
-galaxy: 384 → 4096 → 2048   (9.97M)
-image:  768 → 2048 → 2048   (5.77M)</div>
-      <p>LN₀ is LayerNorm without affine; the scalar <b>g starts at the RMS of the LM's token embeddings</b>, so soft tokens begin at the scale the LM expects. Without it, alignment at lr 10⁻³ diverged to NaN in bf16 within 50 steps.</p>
-      <p><b>Resampler</b> (for long token sets): K learned queries Q, then L blocks of Q ← Q + MHA(Q, LN(H), LN(H)); Q ← Q + FFN(Q); then the same output map. Jets: 72 → 16 tokens.</p>
-      <p><b>Lane markers</b>: two learned vectors per lane, ⟨start⟩ and ⟨end⟩, framing its soft tokens.</p>
+<!-- ================================================================== 03 -->
+<section class="page" id="data" data-title="Data: one record" data-group="Foundation model">
+  <div class="head"><div class="kicker">foundation model · data</div><h2>SuperMock v3: one record per galaxy, seven modalities</h2>
+  <p class="sub">305,330 galaxies from a simulated lightcone (supermock3d viewer subsample, SPHEREx-bright). The split uses sky position, so validation and test galaxies are on sky that training never sees.</p></div>
+  <div class="body">
+    <figure class="fig"><div class="frame"><img src="img/record.png" alt="One SuperMock galaxy: SED, photometry, star-formation history, halo mass history and g/r/i cutout"></div>
+    <figcaption>One galaxy. Every panel is one modality. The FM receives all of them as one token sequence.</figcaption></figure>
+    <div class="split wr">
+      <div class="col">
+        <ul>
+          <li><b>Split:</b> RA wedges of 36°. Wedge 0 = test (31,047), wedge 1 = val (29,130), the rest = train (245,153).</li>
+          <li><b>Histories</b> (SFH, MAH) stop at the observed epoch. Later bins are NaN.</li>
+          <li><b>Cutouts</b> come from the catalogue: bulge (Sérsic n = 4) + disk (n = 1), B/T from sSFR and M*, sizes from size–mass relations, LSST pixels and PSF. The mock has no simulated morphology.</li>
+          <li><b>Roles:</b> <code>both</code> = shown and predicted; <code>input</code> = shown, never a loss target; <code>aux</code> = kept for text facts, never tokenised.</li>
+        </ul>
+        <div class="warn"><svg class="ico"><use href="#i-warn"/></svg><div><p>SEDs, photometry and cutouts have no noise. All errors on these pages are optimistic for real survey data.</p></div></div>
+      </div>
+      <div class="col">
+        <script type="text/x-code" data-lang="python" data-title="examples/supermock/supermock_plugin.py · schema_dict()" data-link="https://github.com/nesar/sciglot/blob/master/examples/supermock/supermock_plugin.py">
+        mods = {
+            "sed":  {"type": "sequence", "length": 500, "patch": 25,
+                     "grid": {"name": "wavelength_um", "lo": 0.09, "hi": 35.0, "log": True}},
+            "phot": {"type": "sequence", "length": 118, "patch": 6},
+            "sfh":  {"type": "sequence", "length": 117, "patch": 8},
+            "mah":  {"type": "sequence", "length": 101, "patch": 8},
+            "mah_host": {"type": "sequence", "length": 101, "patch": 8},
+            "scalars":  {"type": "scalars", "names": SCALARS + DERIVED},    # 23 values
+            "sky":   {"type": "scalars", "names": ["ra", "dec"], "role": "aux"},
+            "stamp": {"type": "image", "shape": [3, 64, 64], "patch": 8, "norm": "asinh",
+                      "dtype": "float16", "role": "input"},
+            "morph": {"type": "scalars", "names": MORPH, "role": "aux"},  # B/T, r_e, b/a, PA
+        }
+        presets = {"observation":        {"sed": "all", "phot": "all"},
+                   "observation_spec_z": {"sed": "all", "phot": "all", "scalars": ["redshift"]},
+                   "image_only":         {"stamp": "all"},
+                   "observation_image":  {"sed": "all", "phot": "all", "stamp": "all"}}
+        </script>
+        <p class="small">The schema is the only dataset-specific input to the FM. The tokenizer for each modality comes from its <code>type</code>.</p>
+      </div>
     </div>
   </div>
-  <div class="foot"><span>language model · lanes</span><span>7</span></div>
 </section>
 
-<section class="slide" id="8">
-  <h2>Assembling one LM input, and what each example is shown</h2>
-  <div class="zone">
-    <div class="row">
-      <span class="chip mk">⟨g</span><span class="chip" style="background:var(--sed);min-width:220px">galaxy soft tokens · 168</span><span class="chip mk">g⟩</span>
-      <span class="chip mk">⟨i</span><span class="chip" style="background:var(--img);min-width:190px">image soft tokens · 196</span><span class="chip mk">i⟩</span>
-      <span class="chip txt">Question: What is the redshift of this galaxy?</span><span class="chip txt">Answer:</span>
-      <span class="chip ans">The redshift is z = 0.619.</span><span class="chip ans">⟨eos⟩</span>
+<!-- ================================================================== 04 -->
+<section class="page" id="tokens" data-title="Tokenisation" data-group="Foundation model">
+  <div class="head"><div class="kicker">foundation model · tokens</div><h2>Tokenisation: every value travels with its validity bit</h2>
+  <p class="sub">A token is a patch of P normalised values. The embedding receives the values and a mask that marks which values exist. The model never imputes a missing value.</p></div>
+  <div class="body">
+    <div class="split">
+      <div class="col">
+        <div class="eq">v ∈ ℝᴾ  values of token t of modality k (z-scored; asinh for images)
+m ∈ {0,1}ᴾ  1 = observed, 0 = NaN in the data
+
+shown token:   e_t = W_k [ v ⊙ m ; m ] + τ_k + p_t      W_k ∈ ℝ^(d×2P)
+hidden token:  e_t = μ_k + τ_k + p_t                     μ_k learned mask vector
+
+τ_k type embedding,  p_t position embedding,  d = 384</div>
+        <ul>
+          <li>A token is <b>hidden</b> when (a) the masking curriculum hides it, (b) the preset does not show its modality, or (c) it has no valid value.</li>
+          <li>So gaps, truncated histories, padding and "not shown" use one mechanism.</li>
+          <li><b>Sets</b> (particles): one token per item. A hidden item keeps its anchor features (Δη, Δφ) so the model knows which item to predict.</li>
+          <li><b>Heads:</b> one linear map d → P per modality (regression) or class logits (categorical).</li>
+        </ul>
+      </div>
+      <div class="col">
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/model/tokenizers.py · Tokenizer" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/model/tokenizers.py">
+        def embed(self, vals, valid):                      # shown tokens
+            v = torch.where(valid, vals, torch.zeros_like(vals))
+            return self.proj(torch.cat([v, valid.to(v.dtype)], -1))   # Linear(2P -> d)
+
+        def hidden_embed(self, vals, valid):               # hidden tokens
+            return self.mask_emb.to(vals.dtype).expand(*vals.shape[:2], self.d)
+
+        def finish(self, e):
+            e = e + self.type_emb
+            return e + self.pos if self.pos is not None else e
+        </script>
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/model/fm.py · FoundationModel.forward()" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/model/fm.py">
+        for k in self.mods:
+            t = self.tok[k]
+            vals, valid = t.patchify(batch.get(k, t.empty(B, dev)))  # absent -> all NaN
+            h = ~valid.reshape(B, t.n_tokens, -1).any(-1)   # nothing observed in token
+            if hide is not None and k in hide:
+                h = h | hide[k]                             # curriculum / preset
+            if self.schema.modalities[k].role == "target":
+                h = torch.ones_like(h)                      # targets: always hidden
+            e = torch.where(h[..., None], t.hidden_embed(vals, valid), t.embed(vals, valid))
+            toks.append(t.finish(e))
+        x = self.norm(self.encoder(torch.cat(toks, 1)))      # one sequence, all modalities
+        </script>
+      </div>
     </div>
-    <div class="eq" style="margin:14px 0 0">L = − (1/|A|) Σ_{t ∈ A} log p_LM( x_t | x_&lt;t )      A = answer tokens incl. ⟨eos⟩; lanes and question carry no loss</div>
+    <h4>token budget of one galaxy: 168 tokens</h4>
+    <div class="strip" id="budget"></div>
+    <div class="legend" id="blegend"></div>
+    <div class="tw"><table>
+      <tr><th>modality</th><th>type</th><th class="n">length</th><th class="n">values / token (P)</th><th class="n">tokens</th></tr>
+      <tr><td>SED</td><td>sequence, log λ 0.09–35 µm</td><td class="n">500</td><td class="n">25</td><td class="n">20</td></tr>
+      <tr><td>photometry</td><td>sequence, sorted by λ</td><td class="n">118</td><td class="n">6</td><td class="n">20</td></tr>
+      <tr><td>SFH</td><td>sequence</td><td class="n">117</td><td class="n">8</td><td class="n">15</td></tr>
+      <tr><td>halo MAH, host MAH</td><td>sequence</td><td class="n">101</td><td class="n">8</td><td class="n">13 + 13</td></tr>
+      <tr><td>catalogue scalars</td><td>scalars, one token each</td><td class="n">23</td><td class="n">1</td><td class="n">23</td></tr>
+      <tr><td>g/r/i cutout</td><td>image, 8×8 patches</td><td class="n">3×64×64</td><td class="n">192</td><td class="n">64</td></tr>
+    </table></div>
+    <p class="small">Sequences are padded with NaN to a multiple of P. The padding is invalid, so it adds no information and no loss.</p>
   </div>
-  <div class="g55" style="margin-top:22px">
-    <div>
-      <p>A <b>regime</b> picks a preset and the tasks that make sense under it. A lane is placed in the input only if the regime shows one of its modalities; the FM lane receives the shown modalities and treats the rest as missing.</p>
-      <p class="small">Training batches are right-padded to a multiple of 64 with an attention mask (an odd length triggered a GPU page fault in LoRA training on Intel GPUs). Generation never pads: samples are grouped by input length and decoded greedily, stopping at ⟨eos⟩.</p>
+</section>
+
+<!-- ================================================================== 05 -->
+<section class="page" id="masking" data-title="Masking curriculum and loss" data-group="Foundation model">
+  <div class="head"><div class="kicker">foundation model · objective</div><h2>Pre-training: a masking curriculum over modalities</h2>
+  <p class="sub">Each training example gets its own set of hidden tokens. Part of the time the set equals an inference condition (a preset). The loss counts only hidden tokens that have valid values.</p></div>
+  <div class="body">
+    <figure class="fig"><div class="frame"><img src="img/masking.png" alt="Shown (coloured) and hidden (grey) tokens for ten sampled training examples"></div>
+    <figcaption>Ten sampled training examples. Colour = shown, grey = hidden. Rows 1–4 and 6 drew a preset; the other rows drew modality dropout plus random token masking.</figcaption></figure>
+    <div class="split">
+      <div class="col">
+        <h4>per example</h4>
+        <ol>
+          <li>With probability 0.4: draw a preset (observation 0.6, image only 0.2, observation + image 0.2). Hide every token the preset does not show.</li>
+          <li>Else: drop each modality with probability 0.3 (keep at least one). Draw r ~ U(0.15, 0.6). Hide a fraction r of the remaining tokens.</li>
+          <li>Run the encoder. Predict all tokens. Score only the hidden, valid entries.</li>
+        </ol>
+        <div class="eq">L = Σ_k w_k · mean_{(t,j) ∈ H_k, m_tj = 1} (ŷ_tj − y_tj)²
+    (cross-entropy for categorical modalities)</div>
+        <ul>
+          <li>The presets rehearse the exact questions that inference asks later (e.g. "physical properties from SED + photometry").</li>
+          <li>Random masking teaches the general cross-modal structure.</li>
+          <li><b>Inference:</b> shown entries pass through unchanged. Hidden entries come from the heads. A score under a preset measures inference, not copying.</li>
+        </ul>
+      </div>
+      <div class="col">
+        <script type="text/x-code" data-lang="yaml" data-title="examples/supermock/pretrain.yaml" data-link="https://github.com/nesar/sciglot/blob/master/examples/supermock/pretrain.yaml">
+        model: {d_model: 384, n_layers: 8, n_heads: 6}
+        masking:
+          presets: {observation: 0.6, image_only: 0.2, observation_image: 0.2}
+          preset_prob: 0.4
+          modality_dropout: 0.3
+          token_mask: [0.15, 0.6]
+        train: {steps: 8000, batch: 128, lr: 3.0e-4, weight_decay: 0.05, warmup: 500}
+        </script>
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/model/fm.py · sample_hide() (shortened)" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/model/fm.py">
+        use_preset = rnd(B) < mcfg.preset_prob
+        drop = rnd(B, M) < mcfg.modality_dropout          # whole modalities
+        lo, hi = mcfg.token_mask
+        ratio = lo + (hi - lo) * rnd(B, 1)                # one ratio per example
+        hide = {k: (rnd(B, n_tok[k]) < ratio) | drop[:, j:j + 1] for j, k in enumerate(names)}
+        for pi, pn in enumerate(pnames):                  # preset rows override
+            sel = use_preset & (pick == pi)
+            show = self.schema.preset(pn)
+            for k in names:
+                if k not in show:
+                    hide[k][sel] = True                   # not shown: hidden
+                elif show[k] == "all":
+                    hide[k][sel] = False                  # shown: visible
+        </script>
+      </div>
     </div>
-    <table class="tight">
-      <tr><th>regime</th><th>shown</th><th>galaxy lane</th><th>image lane</th><th class="n">weight</th></tr>
-      <tr><td>obs</td><td>SED + photometry</td><td>yes</td><td>no</td><td class="n">0.40</td></tr>
-      <tr><td>obs_z</td><td>+ spectroscopic z</td><td>yes</td><td>no</td><td class="n">0.15</td></tr>
-      <tr><td>image</td><td>cutout</td><td>cutout tokens only</td><td>yes</td><td class="n">0.20</td></tr>
-      <tr><td>obs_image</td><td>SED + phot + cutout</td><td>yes</td><td>yes</td><td class="n">0.15</td></tr>
-      <tr><td>full</td><td>everything (captions)</td><td>yes</td><td>yes</td><td class="n">0.10</td></tr>
-    </table>
+    <figure class="fig"><div class="frame"><img src="img/fm_loss.png" alt="Training loss per modality and validation photo-z NMAD over 8000 steps"></div>
+    <figcaption>Left: masked loss per modality (normalised units). Right: validation photo-z scatter of the same checkpoint under two presets. 8000 steps × 128 × 12 GPU tiles, AdamW 3×10⁻⁴, cosine; 26 min on one Aurora node.</figcaption></figure>
   </div>
-  <div class="foot"><span>language model · input</span><span>8</span></div>
 </section>
 
-<section class="slide" id="9">
-  <h2>Question–answer pairs are generated from the data, every step</h2>
-  <div class="g46">
-    <div>
-      <p>There is no text corpus. Each training item is drawn on the fly:</p>
-      <ul>
-        <li>regime ~ weights; galaxy ~ training split; task ~ the regime's tasks;</li>
-        <li><b>facts</b> of that galaxy: catalogue values plus derived quantities (formation lookback time, host halo mass, colours, morphology class, bins);</li>
-        <li>question = one of the task's paraphrases; answer = the task template filled with the facts.</li>
-      </ul>
-      <p>The template is also the <b>parser</b> (a regex built from its fields), the <b>metric</b> and the <b>reward</b>:</p>
-      <div class="eq">reward = 0.2 · format + 0.8 · accuracy
-accuracy = exp( − max(0, |ŷ − y| − δ) / s )
-δ = the template's rounding (e.g. 0.0005 for {z:.3f}), s = task scale
-labels: 1 if equal, else 0</div>
+<!-- ================================================================== 06 -->
+<section class="page" id="fm-results" data-title="What the FM infers" data-group="Foundation model">
+  <div class="head"><div class="kicker">foundation model · results</div><h2>One checkpoint, different presets: what the FM infers</h2>
+  <p class="sub">The same weights answer different questions. Only the set of shown modalities changes. Test sky: 31,047 galaxies.</p></div>
+  <div class="body">
+    <figure class="fig"><div class="frame"><img src="img/fm_scatter.png" alt="FM predictions against truth for redshift, stellar mass, sSFR and halo mass, from SED+photometry and from the cutout"></div>
+    <figcaption>Head predictions against truth. Top: shown = SED + photometry. Bottom: shown = cutout only (from walkthrough notebook).</figcaption></figure>
+    <div class="split wl">
+      <figure class="fig"><div class="frame"><img src="img/recon.png" alt="SED predicted from the cutout alone; SFH and halo history predicted from SED and photometry"></div>
+      <figcaption>Whole curves. Top: the 500-point SED from the cutout alone. Middle, bottom: SFH and halo history from SED + photometry.</figcaption></figure>
+      <div class="col">
+        <div class="tw"><table>
+          <tr><th>test, 31k</th><th class="n">SED + phot</th><th class="n">cutout</th></tr>
+          <tr><td>photo-z NMAD</td><td class="n">0.0046</td><td class="n">0.0210</td></tr>
+          <tr><td>outlier fraction</td><td class="n">0.000</td><td class="n">0.003</td></tr>
+          <tr><td>log M* MAE [dex]</td><td class="n">0.029</td><td class="n">0.139</td></tr>
+          <tr><td>log sSFR MAE</td><td class="n">0.110</td><td class="n">0.226</td></tr>
+          <tr><td>log M_halo MAE</td><td class="n">0.151</td><td class="n">0.231</td></tr>
+          <tr><td>central / satellite acc.</td><td class="n">0.872</td><td class="n">0.716</td></tr>
+          <tr><td>SFH RMSE (norm.)</td><td class="n">0.50</td><td class="n">0.78</td></tr>
+        </table></div>
+        <ul>
+          <li>NMAD = 1.4826 · median |Δz| / (1 + z). Outlier: |Δz| / (1 + z) &gt; 0.15.</li>
+          <li>A spectra-only FM got 0.0040 / 0.026 dex. Adding the image costs ~10 % on these two numbers.</li>
+        </ul>
+      </div>
     </div>
-    <div>
-      <div class="eq" style="border-left-color:var(--hot)">- name: sfr
-  questions: ["Is this galaxy star-forming or quenched?
-              Give its SFR and sSFR."]
-  answer: "It is {state}: log10(SFR/(Msun/yr)) = {log_sfr:.2f},
-           log10(sSFR/yr^-1) = {log_ssfr:.2f}."
-  rewards: {log_ssfr: {scale: 0.3}}</div>
-      <table class="tight">
-        <tr><th>step</th><th>text</th></tr>
-        <tr><td>facts</td><td><code>state=quenched, log_sfr=0.11, log_ssfr=−11.32</code></td></tr>
-        <tr><td>training answer</td><td>It is quenched: log10(SFR/(Msun/yr)) = 0.11, log10(sSFR/yr^-1) = −11.32.</td></tr>
-        <tr><td>model answer</td><td>It is quenched: log10(SFR/(Msun/yr)) = 0.07, log10(sSFR/yr^-1) = −11.01.</td></tr>
-        <tr><td>parsed</td><td><code>{state: quenched, log_sfr: 0.07, log_ssfr: −11.01}</code></td></tr>
-        <tr><td>scored</td><td>state correct; |Δ log sSFR| = 0.31 → accuracy term 0.36</td></tr>
-      </table>
-      <p class="small" style="margin-top:8px">Conditional variants (central vs satellite; "highly" vs "moderately boosted") are scored as labels too.</p>
+    <figure class="fig"><div class="frame"><img src="img/fm_zbins.png" alt="Photo-z NMAD per redshift bin and number of galaxies per bin"></div>
+    <figcaption>Only ~1 % of galaxies have z &gt; 0.65. Averages describe z &lt; 0.65. Errors grow in the tail for both presets.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ================================================================== 07 -->
+<section class="page" id="lanes" data-title="Lanes and projectors" data-group="Language model">
+  <div class="head"><div class="kicker">language model · bridge</div><h2>Lanes and projectors: from encoder outputs to soft tokens</h2>
+  <p class="sub">A lane is an encoder whose output vectors go to the LM. Each lane has its own projector. The projector output has the same width and scale as the LM's own token embeddings.</p></div>
+  <div class="body">
+    <div class="split">
+      <div class="col">
+        <div class="grid">
+          <div class="card"><h3>FM lane (galaxy)</h3><p>The frozen FM runs on the modalities that the example shows. The other modalities enter as missing, so their tokens are hidden. Output: 168 × 384.</p></div>
+          <div class="card"><h3>vision lane (image)</h3><p>SigLIP2-base/16, a ViT trained on web image–text pairs, frozen. Cutout → Lupton RGB → 224 px → 14 × 14 patches of 16 px. Output: 196 × 768.</p></div>
+          <div class="card"><h3>embedding lane</h3><p>Tokens computed by an external model and stored. They go to the projector unchanged. Used by ColliderML (appendix).</p></div>
+          <div class="card"><h3>lane markers</h3><p>Two learned vectors per lane, ⟨start⟩ and ⟨end⟩, frame its soft tokens in the sequence.</p></div>
+        </div>
+        <div class="eq">s = g · LN₀( W₂ · GELU( W₁ · LN(h) ) )
+galaxy lane:  384 → 4096 → 2048    9.97M parameters
+image lane:   768 → 2048 → 2048    5.77M parameters
+g initial value = RMS of the LM token-embedding matrix</div>
+        <ul>
+          <li><b>LN₀</b> is LayerNorm without affine. After it, every soft token has unit RMS. The scalar gain g then sets the scale.</li>
+          <li><b>Why the gain:</b> without it, align at lr 10⁻³ diverged to NaN in bf16 within 50 steps. With g at the embedding RMS, soft tokens start at the scale that the LM expects.</li>
+          <li><b>Resampler</b> (alternative for long token sets): K learned queries cross-attend to the lane tokens. Jets: 72 → 16 tokens.</li>
+        </ul>
+      </div>
+      <div class="col">
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/vlm/model.py · projector" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/vlm/model.py">
+        class OutNorm(nn.Module):
+            def __init__(self, d, scale: float = 1.0):
+                super().__init__()
+                self.ln = nn.LayerNorm(d, elementwise_affine=False)
+                self.gain = nn.Parameter(torch.tensor(float(scale)))
+            def forward(self, x):
+                return self.ln(x) * self.gain
+
+        class MLPProjector(nn.Module):
+            def __init__(self, d_in, d_out, hidden_mult=2.0, out_scale=1.0):
+                super().__init__()
+                h = int(d_out * hidden_mult)
+                self.net = nn.Sequential(nn.LayerNorm(d_in), nn.Linear(d_in, h),
+                                         nn.GELU(), nn.Linear(h, d_out))
+                self.out_norm = OutNorm(d_out, out_scale)
+            def forward(self, x):
+                return self.out_norm(self.net(x))
+        </script>
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/vlm/model.py · VLM.__init__() (shortened)" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/vlm/model.py">
+        ew = self.llm.get_input_embeddings().weight          # (vocab, 2048)
+        rms = float(ew.detach().float().pow(2).mean().sqrt()) * scale
+        self.lanes = nn.ModuleDict({l["name"]: LANES[l["kind"]](l) for l in cfg["lanes"]})
+        self.proj = nn.ModuleDict({l["name"]: build_projector(l, self.lanes[l["name"]].d_in, d, rms)
+                                   for l in cfg["lanes"]})
+        self.markers = nn.ParameterDict({l["name"]: nn.Parameter(torch.randn(2, d) * rms)
+                                         for l in cfg["lanes"]})
+        </script>
+        <script type="text/x-code" data-lang="yaml" data-title="examples/supermock/vlm.yaml · lanes" data-link="https://github.com/nesar/sciglot/blob/master/examples/supermock/vlm.yaml">
+        llm: {model_id: allenai/OLMo-1B-0724-hf, dtype: bfloat16}
+        lanes:
+          - {name: galaxy, kind: fm, fm_ckpt: ".../supermock/fm/ckpt_best.pt",
+             projector: mlp, hidden_mult: 2}
+          - {name: image, kind: vision, modality: stamp,
+             model_id: google/siglip2-base-patch16-224, transform: supermock_lupton,
+             projector: mlp, hidden_mult: 1}
+        lora: {r: 16, alpha: 32, dropout: 0.05}
+        </script>
+      </div>
     </div>
   </div>
-  <div class="foot"><span>language model · data</span><span>9</span></div>
 </section>
 
-<section class="slide" id="10">
-  <h2>Three training stages: what moves, what it learns, why in this order</h2>
-  <table class="tight" style="font-size:19px">
-    <tr><th style="width:150px">stage</th><th style="width:300px">trained (frozen: FM, SigLIP2, LM base)</th><th>objective and schedule</th><th style="width:440px">why</th></tr>
-    <tr><td><b>1 · align</b><br><span class="small">37 min</span></td><td>projectors + lane markers<br><b>15.75M</b> parameters</td>
-      <td>answer-token cross-entropy (slide 8). 2000 steps × 192 prompts, lr 10⁻³, warmup 100.</td>
-      <td>Teach the projector to write vectors the unchanged LM can read. The LM cannot move, so it cannot learn to ignore uninformative soft tokens and fall back on guessing from the question.</td></tr>
-    <tr><td><b>2 · SFT</b><br><span class="small">20 min</span></td><td>+ LoRA r = 16, α = 32 on every attention and MLP projection of the 16 OLMo layers (112 adapters, 12.06M)<br><b>27.8M</b> in total</td>
-      <td>same loss, initialised from align. 800 steps, lr 2×10⁻⁴.</td>
-      <td>Now the LM may adapt how it uses the soft tokens and the answer format. Redshift NMAD 0.0074 → 0.0042, log M* MAE 0.038 → 0.024 (SED + photometry).</td></tr>
-    <tr><td><b>3 · GRPO</b><br><span class="small">35 min</span></td><td>projectors + LoRA</td>
-      <td><span class="mono" style="font-size:17px">for each prompt sample G = 8 answers (T = 0.8); A_j = (r_j − mean r) / (std r + ε);
-L = − mean_t A_j log π(y_t) + β · KL_k3(π ‖ π_ref),  β = 0.04
-k3 = e^Δ − Δ − 1,  Δ = log π_ref − log π</span><br>100 steps × 4 prompts × 8 samples × 12 GPUs, lr 5×10⁻⁶.</td>
-      <td>Optimise the parsed, scored answer directly. π_ref is the SFT checkpoint's trainable tensors swapped in for the reference pass, so no second LM is held in memory. Here neutral within noise (slide 11).</td></tr>
-  </table>
-  <p class="small" style="margin-top:16px">Data-parallel on one Aurora node (12 Intel GPU tiles), bf16 LM and fp32 projectors; steps whose all-reduced gradient is not finite are skipped and logged. Only projectors, markers and LoRA are saved (about 60–90 MB per checkpoint).</p>
-  <div class="foot"><span>language model · training</span><span>10</span></div>
-</section>
-
-<section class="slide" id="11">
-  <h2>SuperMock: numbers parsed from generated answers</h2>
-  <div class="g46">
-    <div>
-      <table class="tight">
-        <tr><th>regime</th><th>metric</th><th class="n">align</th><th class="n">SFT</th><th class="n">FM head</th></tr>
-        <tr><td rowspan="3">SED + phot</td><td>z NMAD</td><td class="n">0.0074</td><td class="n">0.0042</td><td class="n">0.0046</td></tr>
-        <tr><td>log M* MAE</td><td class="n">0.038</td><td class="n">0.024</td><td class="n">0.029</td></tr>
-        <tr><td>log sSFR MAE</td><td class="n">0.167</td><td class="n">0.116</td><td class="n">0.110</td></tr>
-        <tr><td rowspan="3">cutout</td><td>z NMAD</td><td class="n">0.0234</td><td class="n">0.0242</td><td class="n">0.0210</td></tr>
-        <tr><td>morph. class acc</td><td class="n">0.935</td><td class="n">0.960</td><td class="n">–</td></tr>
-        <tr><td>g − r MAE</td><td class="n">0.022</td><td class="n">0.013</td><td class="n">–</td></tr>
-      </table>
-      <p class="small" style="margin-top:12px">OLMo-1B, 200 held-out galaxies per regime, parse rate ≥ 0.995. <b>GRPO</b> after SFT: every metric within ±5 % (e.g. z NMAD 0.0045). Its reward scores the same point estimate SFT already regresses; 100 steps is short.
-      <b>Tail:</b> only ~1 % of galaxies have z &gt; 0.65, so these averages describe z &lt; 0.65 (right: a z = 1.00 galaxy answered as 0.82).</p>
+<!-- ================================================================== 08 -->
+<section class="page" id="sequence" data-title="One LM input and its loss" data-group="Language model">
+  <div class="head"><div class="kicker">language model · input</div><h2>One LM input: lanes, question, answer, and where the loss is</h2>
+  <p class="sub">The code builds the input embedding sequence directly. Soft tokens and word embeddings are concatenated. Only the answer tokens have labels.</p></div>
+  <div class="body">
+    <div class="card">
+      <div class="chips">
+        <span class="chip mk">⟨bos⟩</span>
+        <span class="chip mk">⟨g</span><span class="chip" style="background:var(--m-sed);min-width:190px">galaxy soft tokens · 168</span><span class="chip mk">g⟩</span>
+        <span class="chip mk">⟨i</span><span class="chip" style="background:var(--m-img);min-width:170px">image soft tokens · 196</span><span class="chip mk">i⟩</span>
+        <span class="chip tx">Question: What is the redshift of this galaxy?⏎Answer:</span>
+        <span class="chip an">The redshift is z = 0.156.</span><span class="chip an">⟨eos⟩</span>
+      </div>
+      <div class="legend"><span><i style="background:#3b3e44"></i>learned marker / BOS, no label</span><span><i style="background:var(--m-sed)"></i><i style="background:var(--m-img)"></i>soft tokens, no label</span><span><i style="background:var(--paper);border:1px solid var(--line)"></i>prompt, no label</span><span><i style="background:var(--warn)"></i>answer: label = next token</span></div>
     </div>
-    <div class="g2" style="gap:22px">
-      <div>
-        <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px"><img src="img/gal_3223.png" alt="" style="width:110px;border-radius:4px"><span class="small">cutout only · GRPO model</span></div>
+    <div class="eq">L = − (1/|A|) Σ_{t ∈ A} log p_LM( x_t | x_&lt;t )        A = answer tokens including ⟨eos⟩</div>
+    <div class="split">
+      <div class="col">
+        <ul>
+          <li>A lane is in the sequence only if the regime shows one of its modalities. For an <code>obs</code> example the image lane is absent.</li>
+          <li>Labels are −100 (ignored) everywhere except the last |A| positions.</li>
+          <li>The answer ends with ⟨eos⟩, which has a label. So at inference the model stops by itself after the answer.</li>
+          <li><b>Batching for training:</b> right-pad to a multiple of 64 with an attention mask. An odd length caused a GPU page fault in LoRA training on Intel GPUs.</li>
+          <li><b>Generation:</b> no padding. Samples are grouped by input length; each group runs unpadded (greedy for evaluation, sampled for GRPO).</li>
+        </ul>
+        <div class="tw"><table>
+          <tr><th>regime</th><th>shown (preset)</th><th>galaxy lane</th><th>image lane</th><th class="n">weight</th></tr>
+          <tr><td>obs</td><td>SED + photometry</td><td>yes</td><td>no</td><td class="n">0.40</td></tr>
+          <tr><td>obs_z</td><td>+ spectroscopic z</td><td>yes</td><td>no</td><td class="n">0.15</td></tr>
+          <tr><td>image</td><td>cutout</td><td>cutout tokens only</td><td>yes</td><td class="n">0.20</td></tr>
+          <tr><td>obs_image</td><td>SED + phot + cutout</td><td>yes</td><td>yes</td><td class="n">0.15</td></tr>
+          <tr><td>full</td><td>all (caption task)</td><td>yes</td><td>yes</td><td class="n">0.10</td></tr>
+        </table></div>
+      </div>
+      <div class="col">
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/vlm/model.py · VLM._sequences() (shortened)" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/vlm/model.py">
+        lanes = self.lane_tokens(batch)          # {lane: projector(encoder(x))}, fp32
+        for i in range(B):
+            ids = prompt_ids[i] + (answer_ids[i] if with_answer else [])
+            head = ids[:1] if ids[:1] == [bos] else []      # BOS stays first
+            ids = ids[len(head):]
+            parts = [emb(head)] if head else []
+            for name, toks in lanes.items():
+                if batch["shown"][name][i]:                 # lane only if shown
+                    m = self.markers[name].to(dt)
+                    parts += [m[:1], toks[i].to(dt), m[1:]]
+            parts.append(emb(torch.tensor(ids)))            # word embeddings
+            seqs.append(torch.cat(parts, 0))
+            if with_answer:
+                lab = torch.full((len(seq),), -100)          # -100 = no loss
+                na = len(answer_ids[i])
+                lab[-na:] = ids_t[-na:]                     # answer = last na tokens
+        </script>
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/vlm/model.py · VLM.encode_text()" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/vlm/model.py">
+        p = [self.tok(self.prompt_tpl.format(question=q), add_special_tokens=True).input_ids
+             for q in questions]                       # "Question: {question}\nAnswer:"
+        eos = [self.tok.eos_token_id]
+        a = [self.tok(" " + s, add_special_tokens=False).input_ids + eos for s in answers]
+        </script>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== 09 -->
+<section class="page" id="text-data" data-title="Where the training text comes from" data-group="Language model">
+  <div class="head"><div class="kicker">language model · training text</div><h2>Where the training text comes from</h2>
+  <p class="sub">There is no text corpus and no text written by another language model. The code writes every question and answer at training time, from the true values of the record and from templates in <code>tasks.yaml</code>.</p></div>
+  <div class="body">
+    <div class="split">
+      <div class="col">
+        <div class="steps">
+          <div class="step"><div class="num">1</div><div><h3>Draw an item</h3><p>Draw a regime by weight, a record from the training split, and one task from the regime's task list. Repeat for every item of every batch. Nothing is stored on disk.</p></div></div>
+          <div class="step"><div class="num">2</div><div><h3>Collect the facts of the record</h3>
+            <ul>
+              <li><b>base facts:</b> every named catalogue value, raw units (23 values);</li>
+              <li><b>hook facts:</b> Python code of the dataset computes more values from the raw arrays: formation lookback times from the SFH, host-halo mass, infall time, LSST colours, cutout morphology;</li>
+              <li><b>derived facts:</b> YAML <code>derive:</code> rules, e.g. bins of log sSFR → quenched / transitioning / star-forming.</li>
+            </ul></div></div>
+          <div class="step"><div class="num">3</div><div><h3>Write the question</h3><p>Choose one paraphrase of the task at random. SuperMock: 10 tasks, 18 paraphrases, plus 3 "describe" questions.</p></div></div>
+          <div class="step"><div class="num">4</div><div><h3>Write the answer</h3><p>Fill the template fields with the facts (<code>str.format</code>). A conditional template picks its variant with a <code>when:</code> test. If a needed fact is missing, the item is skipped and drawn again.</p></div></div>
+        </div>
+      </div>
+      <div class="col">
+        <script type="text/x-code" data-lang="yaml" data-title="examples/supermock/tasks.yaml (excerpt)" data-link="https://github.com/nesar/sciglot/blob/master/examples/supermock/tasks.yaml">
+        object: galaxy
+        derive:
+          state:  {from: log_ssfr, bins: [-11.0, -10.0], labels: [quenched, transitioning, star-forming]}
+          kind:   {from: bt, bins: [0.3, 0.6], labels: [disk-dominated, intermediate, bulge-dominated]}
+        tasks:
+          - name: redshift
+            questions: ["What is the redshift of this galaxy?", "Estimate the redshift of this galaxy.",
+                        "How far away is this galaxy, as a redshift?"]
+            answer: "The redshift is z = {redshift:.3f}."
+            metrics: {redshift: [nmad_1pz, outlier_1pz]}
+            rewards: {redshift: {kind: rel_1pz, scale: 0.02}}
+          - name: sfr
+            questions: ["Is this galaxy star-forming or quenched? Give its SFR and sSFR."]
+            answer: "It is {state}: log10(SFR/(Msun/yr)) = {log_sfr:.2f}, log10(sSFR/yr^-1) = {log_ssfr:.2f}."
+            rewards: {log_sfr: {scale: 0.2}, log_ssfr: {scale: 0.2}}
+          - name: central
+            answer:
+              - {when: "central > 0.5", text: "It is a central galaxy."}
+              - {text: "It is a satellite galaxy in a host halo of log10(M_host/Msun) = {log_mhost:.2f},
+                        which fell in {infall_lookback:.1f} Gyr before observation."}
+        caption: [redshift, mstar, sfr, central, morphology, size, colour]   # the "describe" answer
+        </script>
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/vlm/data.py · QAData (shortened)" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/vlm/data.py">
+        def sample_items(self, n):
+            items = []
+            while len(items) < n:
+                ri = self.rng.choices(range(len(self.regimes)), self.weights)[0]
+                row = int(self.rows[self.rng.randrange(len(self.rows))])
+                task = self.rng.choice(self.regimes[ri]["tasks"])
+                if task != "describe" and self.ts.answer(task, self.facts(row)) is None:
+                    continue                       # fact missing for this record
+                items.append((row, ri, task))
+            return items
+
+        def text(self, row, task):
+            f = self.facts(row)                    # base + hook + derived facts
+            if task == "describe":
+                return rng.choice(self.describe_q), self.ts.caption(f)
+            return self.ts.question(task, rng), self.ts.answer(task, f)
+        </script>
+      </div>
+    </div>
+    <h4>real output for one validation galaxy (row 152547)</h4>
+    <div class="split wr">
+      <div class="col">
+        <script type="text/x-code" data-lang="json" data-title="facts(152547), selected of 41">
+        {"redshift": 0.156, "log_mstar_zobs": 11.064, "log_sfr": -0.438, "log_ssfr": -11.503,
+         "central": 0.0, "log_mhalo_now": 12.754, "log_mhost": 13.213, "infall_lookback": 3.477,
+         "lookback_t50": 8.417, "lookback_peak": 8.353, "sfr_change_dex": -2.55,
+         "g_r": 1.19, "r_i": 0.544, "mag_i": 17.736, "bt": 0.784, "re_arcsec": 2.517, "q": 0.647,
+         "state": "quenched", "kind": "bulge-dominated", "colour": "red"}
+        </script>
+      </div>
+      <div class="col">
+        <div class="tw"><table>
+          <tr><th>task</th><th>generated answer (the training target)</th></tr>
+          <tr><td>redshift</td><td>The redshift is z = 0.156.</td></tr>
+          <tr><td>mstar</td><td>The stellar mass is log10(M*/Msun) = 11.06.</td></tr>
+          <tr><td>sfr</td><td>It is quenched: log10(SFR/(Msun/yr)) = -0.44, log10(sSFR/yr^-1) = -11.50.</td></tr>
+          <tr><td>central</td><td>It is a satellite galaxy in a host halo of log10(M_host/Msun) = 13.21, which fell in 3.5 Gyr before observation.</td></tr>
+          <tr><td>formation</td><td>Half of its stars formed 8.4 Gyr before observation; its star formation peaked 8.4 Gyr before observation and has since changed by -2.55 dex.</td></tr>
+          <tr><td>morphology</td><td>It is bulge-dominated with bulge-to-total ratio B/T = 0.78.</td></tr>
+          <tr><td>colour</td><td>It is red: g-r = 1.19, r-i = 0.54, i = 17.74 mag.</td></tr>
+        </table></div>
+      </div>
+    </div>
+    <div class="note"><svg class="ico"><use href="#i-info"/></svg><div>
+      <p><b>Consequences.</b> The answers are always correct and always in the same form, so parsing is exact. The model learns the template wording, not free language. Questions in other words map to the nearest template (ColliderML deployment, appendix). Diversity comes from 245k records × 5 regimes × 10 tasks, not from the text.</p></div></div>
+  </div>
+</section>
+
+<!-- ================================================================== 10 -->
+<section class="page" id="scoring" data-title="Parse, score, reward" data-group="Language model">
+  <div class="head"><div class="kicker">language model · scoring</div><h2>The template is also the parser, the metric and the reward</h2>
+  <p class="sub">The code turns each answer template into a regular expression. A generated answer is parsed into numbers and labels. The same parsed values feed the evaluation metrics and the GRPO reward.</p></div>
+  <div class="body">
+    <div class="split">
+      <div class="col">
+        <h4>template → regex (real output)</h4>
+        <div class="eq">It\s*is\s*(?P&lt;state&gt;transitioning|star\-forming|quenched):\s*log10\(SFR/\(Msun/yr\)\)\s*=\s*(?P&lt;log_sfr&gt;NUM),\s*log10\(sSFR/yr\^\-1\)\s*=\s*(?P&lt;log_ssfr&gt;NUM)\.?</div>
+        <ul>
+          <li>A field with a format spec (<code>{log_sfr:.2f}</code>) is numeric: it matches any number.</li>
+          <li>A field without one (<code>{state}</code>) is categorical: it matches one of its known labels only.</li>
+          <li>Spaces match any whitespace. The final full stop is optional.</li>
+          <li>A conditional task has one regex per variant. The matched variant is a label too (central vs satellite).</li>
+        </ul>
+        <h4>reward of one answer</h4>
+        <div class="eq">reward   = 0.2 · format + 0.8 · accuracy
+format   = 1 if the regex matches, else 0
+accuracy = mean over the fields of the task:
+  numeric:      exp( − max(0, |ŷ − y| − δ) / s )      [/(1 + |y|) for rel_1pz]
+  categorical:  1 if equal, else 0
+  variant:      1 if the same variant, else 0
+δ = half a unit of the last printed digit (0.0005 for {z:.3f})
+s = scale from tasks.yaml (redshift 0.02, log M* 0.1, log sSFR 0.2)</div>
+      </div>
+      <div class="col">
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/text/scoring.py · accuracy_reward()" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/text/scoring.py">
+        @REWARDS.register("accuracy")
+        def accuracy_reward(parsed, facts, task, taskset, **_):
+            if parsed is None:
+                return 0.0
+            scores = []
+            tv = taskset.truth_variant(task.name, facts)
+            if len(task.variants) > 1 and tv is not None:
+                scores.append(1.0 if parsed.get("_variant") == tv else 0.0)
+            for fld, kind in task.fields().items():
+                t = facts.get(fld)
+                if fld not in parsed or t is None:
+                    continue
+                if kind == "num":
+                    p, t = _num(parsed[fld]), _num(t)
+                    r = task.rewards.get(fld, {})
+                    err = max(0.0, abs(p - t) - task.precision(fld))  # rounding is free
+                    err = err / (1 + abs(t)) if r.get("kind") == "rel_1pz" else err
+                    scores.append(math.exp(-err / float(r.get("scale", 0.1))))
+                else:
+                    scores.append(1.0 if parsed[fld] == label_of(t) else 0.0)
+            return float(np.mean(scores)) if scores else 0.0
+        </script>
+        <div class="tw"><table class="qa">
+          <tr><th>task</th><th>GRPO model answer (greedy)</th><th>truth</th><th class="n">reward</th></tr>
+          <tr><td>redshift</td><td class="a">z = 0.152</td><td>0.156</td><td class="n">0.896</td></tr>
+          <tr><td>sfr</td><td class="a">quenched, −0.45, −11.48</td><td>quenched, −0.44, −11.50</td><td class="n">0.969</td></tr>
+          <tr><td>central</td><td class="a">"It is a central galaxy."</td><td>satellite</td><td class="n">0.200</td></tr>
+        </table></div>
+        <p class="small">Galaxy 152547, regime obs. The third answer parses (format = 1) but picks the wrong variant (accuracy = 0).</p>
+      </div>
+    </div>
+    <figure class="fig"><div class="frame"><img src="img/reward_shape.png" alt="Reward against answer error for redshift, stellar mass and sSFR"></div>
+    <figcaption>Reward against error for three fields. Flat top of width 2δ (template rounding). The scale s sets the width; an error of s gives 0.2 + 0.8/e ≈ 0.49.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ================================================================== 11 -->
+<section class="page" id="align-sft" data-title="Stages 1–2: align and SFT" data-group="Language model">
+  <div class="head"><div class="kicker">language model · supervised stages</div><h2>Stages 1 and 2: align, then supervised fine-tuning</h2>
+  <p class="sub">Both stages minimise the answer-token cross-entropy of page 08 on generated items. They differ in the weights that move.</p></div>
+  <div class="body">
+    <div class="tw"><table>
+      <tr><th>stage</th><th>trained</th><th>schedule (SuperMock)</th><th>purpose</th></tr>
+      <tr><td><b>1 · align</b><br><span class="small">37 min</span></td><td>projectors + lane markers<br><b>15.75M</b></td><td>2000 steps × 16 items × 12 ranks, lr 10⁻³, warmup 100, cosine to 0.1 × lr</td>
+        <td>Teach the projectors to write vectors that the <b>unchanged</b> LM can use. The LM cannot learn to ignore the soft tokens and guess from the question.</td></tr>
+      <tr><td><b>2 · SFT</b><br><span class="small">20 min</span></td><td>+ LoRA r = 16, α = 32 on q, k, v, o, gate, up, down of all 16 OLMo layers (112 adapters)<br><b>27.8M</b></td><td>800 steps from the align checkpoint, lr 2×10⁻⁴</td>
+        <td>Let the LM change how it reads the soft tokens and how it writes numbers. Redshift NMAD 0.0074 → 0.0042, log M* MAE 0.038 → 0.024 (SED + photometry).</td></tr>
+    </table></div>
+    <figure class="fig"><div class="frame"><img src="img/sm_vlm_curves.png" alt="Answer-token cross-entropy over align and SFT steps"></div>
+    <figcaption>SuperMock training loss (rank 0, every 50 steps). Align: 4.30 at step 1, 0.33 at step 200, 0.25 at step 2000. SFT: 0.24 → 0.18.</figcaption></figure>
+    <div class="split">
+      <div class="col">
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/vlm/train.py · run() (shortened)" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/vlm/train.py">
+        model.set_trainable(projectors=True, lora=tc["stage"] != "align")
+        opt = torch.optim.AdamW(params, lr=tc["lr"], weight_decay=tc["weight_decay"])
+        sched = LambdaLR(opt, lambda s: min(1.0, (s + 1) / tc["warmup"])
+                         * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(1.0, s / tc["steps"])))))
+        for step in range(1, tc["steps"] + 1):
+            batch = data.build(data.sample_items(tc["batch"]), model.encode_text, device)
+            with D.autocast(device):
+                loss = net(batch)                   # answer-token cross-entropy
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            gn = torch.nn.utils.clip_grad_norm_(params, 1.0)
+            if torch.isfinite(gn):                  # all-reduced: same on every rank
+                opt.step()                          # else: skip the update, log it
+            sched.step()
+        </script>
+      </div>
+      <div class="col">
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/model/lora.py · LoRALinear.forward()" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/model/lora.py">
+        def forward(self, x):                # W frozen, A: d_in -> r, B: r -> d_out
+            y = self.base(x)
+            if self.enabled:
+                y = y + self.lora_b(self.lora_a(self.drop(x))) * self.scale   # alpha / r
+            return y
+        # B starts at zero, so the SFT model starts equal to the align model.
+        </script>
+        <ul>
+          <li><b>Why this order</b> (design reason, no ablation here): if LoRA trains from the start, the LM can lower the loss with answer statistics per question before the projector carries information.</li>
+          <li><b>Parallelism:</b> data-parallel on 12 Intel GPU tiles. bf16 LM, fp32 projectors.</li>
+          <li><b>Safety:</b> a step with a non-finite gradient norm is skipped and logged. The norm comes from all-reduced gradients, so every rank skips the same step.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== 12 -->
+<section class="page" id="grpo" data-title="Stage 3: what GRPO does" data-group="Language model">
+  <div class="head"><div class="kicker">language model · reinforcement stage</div><h2>Stage 3: GRPO, step by step</h2>
+  <p class="sub">GRPO (group-relative policy optimisation) does not use the reference answer text. It uses only the score of answers that the model itself generates. Answers that score higher than other answers to the same prompt become more probable.</p></div>
+  <div class="body">
+    <div class="split">
+      <div class="col">
+        <div class="steps">
+          <div class="step"><div class="num">1</div><div><h3>Prompts</h3><p>Draw 4 items per rank (record, regime, task), as in SFT. Repeat each item G = 8 times.</p></div></div>
+          <div class="step"><div class="num">2</div><div><h3>Rollouts</h3><p>Generate one answer per copy with sampling: temperature 0.8, top-p 0.95, at most 48 new tokens. The 8 answers to one prompt differ.</p></div></div>
+          <div class="step"><div class="num">3</div><div><h3>Rewards</h3><p>Parse and score each answer with the reward of page 10. No learned reward model.</p></div></div>
+          <div class="step"><div class="num">4</div><div><h3>Advantages</h3><p>Compare each answer with the other answers of its group: A_j = (r_j − mean r) / (std r + 10⁻⁴). The group mean is the baseline, so no value network is needed.</p></div></div>
+          <div class="step"><div class="num">5</div><div><h3>Log-probabilities</h3><p>Compute log π(token) of each sampled answer with the current weights, and log π_ref with the reference weights (the SFT checkpoint).</p></div></div>
+          <div class="step"><div class="num">6</div><div><h3>One update</h3><p>Minimise L below. Clip the gradient norm to 1. AdamW, lr 5×10⁻⁶. Then go back to step 1 with new samples.</p></div></div>
+        </div>
+        <div class="eq">L = − mean_j [ A_j · (1/|y_j|) Σ_t log π(y_jt | ·) ]  +  β · mean_j KL_j
+
+KL_j = (1/|y_j|) Σ_t ( e^Δ − Δ − 1 ),   Δ = log π_ref − log π     β = 0.04</div>
+      </div>
+      <div class="col">
+        <script type="text/x-code" data-lang="python" data-title="src/sciglot/vlm/grpo.py · run(), one step (shortened)" data-link="https://github.com/nesar/sciglot/blob/master/src/sciglot/vlm/grpo.py">
+        items = data.sample_items(g["prompts"])                       # 4 prompts
+        rep = [it for it in items for _ in range(g["group"])]         # x 8
+        model.eval()                                                  # no dropout
+        prompts = data.build(rep, model.encode_text, device, with_answer=False)
+        comps = model.generate(prompts, max_new_tokens=48, do_sample=True,
+                               temperature=0.8, top_p=0.95)
+        rewards = []
+        for (row, _, task), c in zip(rep, comps):
+            r, _ = reward(ts.parse(task, c), data.facts(row), ts.tasks[task], ts)
+            rewards.append(r)
+        R = torch.tensor(rewards).view(len(items), g["group"])
+        A = ((R - R.mean(1, keepdim=True)) / (R.std(1, keepdim=True) + 1e-4)).view(-1)
+
+        tb = dict(prompts)                                            # same inputs,
+        tb["prompt_ids"], tb["answer_ids"] = model.encode_text(prompts["questions"], comps)
+        with torch.no_grad(), swapped_state(model, ref):              # SFT weights in
+            ref_lp, _ = model(tb, mode="logprobs")
+        lp, mask = net(tb, mode="logprobs")                           # current weights
+        n = mask.sum(1).clamp_min(1)
+        pg = -(A * (lp.sum(1) / n)).mean()                            # policy gradient
+        d = (ref_lp - lp) * mask
+        kl = ((torch.exp(d) - d - 1) * mask).sum(1) / n               # k3 estimator
+        loss = pg + g["beta"] * kl.mean()
+        loss.backward(); clip_grad_norm_(params, 1.0); opt.step()
+        </script>
+      </div>
+    </div>
+    <figure class="fig"><div class="frame"><img src="img/grpo_example.png" alt="Rewards and advantages of eight sampled redshift answers to one prompt"></div>
+    <figcaption>One group, constructed for illustration: 8 redshift answers for galaxy 152547, scored with the real reward code. The unparsed answer gets A = −2.2. Answers within 0.003 of the truth get A &gt; 0.5.</figcaption></figure>
+    <div class="grid">
+      <div class="card"><h3>why no ratio and no clip (PPO)</h3><p>The code makes one gradient step per batch of samples. At that step the current weights equal the weights that generated the samples, so the importance ratio π/π_old is 1 and a PPO clip never acts. A_j · ∇log π is then the plain policy gradient.</p></div>
+      <div class="card"><h3>what the KL term does</h3><p>It keeps the token probabilities near the SFT model. The k3 form e^Δ − Δ − 1 is never negative and has low variance. The reference is the starting LoRA weights, swapped in for one forward pass, so no second LM copy is in memory.</p></div>
+      <div class="card"><h3>what moves</h3><p>Only LoRA (12.06M) by default. Projectors stay at their SFT values. The model is in eval mode for rollouts and the update, so π = π_ref exactly at step 1.</p></div>
+      <div class="card"><h3>when the gradient is zero</h3><p>If all 8 answers get the same reward, every A_j = 0. This happens when sampling gives 8 equal answers, and for every "describe" prompt (reward = 1 for any non-empty text).</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== 13 -->
+<section class="page" id="grpo-run" data-title="GRPO in the SuperMock run" data-group="Language model">
+  <div class="head"><div class="kicker">language model · reinforcement stage</div><h2>GRPO in the SuperMock run: stable, but no gain over SFT</h2>
+  <p class="sub">100 steps × 4 prompts × 8 samples × 12 ranks = 38,400 scored answers, 35 min. The log shows a small learning signal and a policy that stays near SFT.</p></div>
+  <div class="body">
+    <figure class="fig"><div class="frame"><img src="img/sm_grpo_log.png" alt="GRPO reward, accuracy, within-group reward standard deviation and KL over 100 steps"></div>
+    <figcaption>Rank-0 log every 5 steps (32 answers each). Reward includes "describe" prompts at 1.0; those lower the logged accuracy term, which counts them as 0.</figcaption></figure>
+    <div class="split">
+      <div class="col">
+        <h4>read the log</h4>
+        <ul>
+          <li><b>format = 1.0 from step 1.</b> SFT answers already parse at a rate of 1.0. The format part of the reward gives no signal.</li>
+          <li><b>Within-group reward std 0.05–0.17.</b> The 8 answers to one prompt score close to each other. The advantages rank small differences.</li>
+          <li><b>KL 10⁻⁴–10⁻².</b> The token distribution stays near SFT. With lr 5×10⁻⁶ and 100 steps this is expected.</li>
+          <li><b>Mean reward has no trend.</b> Each point is 4 new prompts; the prompt mix sets the level, not the training.</li>
+        </ul>
+      </div>
+      <div class="col">
+        <div class="tw"><table>
+          <tr><th>200 val galaxies</th><th class="n">SFT</th><th class="n">GRPO</th></tr>
+          <tr><td>z NMAD, SED + phot</td><td class="n">0.0042</td><td class="n">0.0045</td></tr>
+          <tr><td>log M* MAE, SED + phot</td><td class="n">0.024</td><td class="n">0.025</td></tr>
+          <tr><td>log sSFR MAE, SED + phot</td><td class="n">0.116</td><td class="n">0.113</td></tr>
+          <tr><td>SF state acc., SED + phot</td><td class="n">0.940</td><td class="n">0.945</td></tr>
+          <tr><td>z NMAD, cutout</td><td class="n">0.0242</td><td class="n">0.0230</td></tr>
+          <tr><td>r_e MAE, cutout [″]</td><td class="n">0.196</td><td class="n">0.183</td></tr>
+        </table></div>
+        <p class="small">All other metrics: within ±5 %. With 200 galaxies, a 5 % change is inside the noise.</p>
+      </div>
+    </div>
+    <div class="note"><svg class="ico"><use href="#i-info"/></svg><div>
+      <p><b>Why no gain.</b> The accuracy reward scores the same point estimate that SFT already fits with cross-entropy on the true digits. GRPO adds information only where the reward measures something that the SFT target does not contain.</p>
+      <p><b>Rewards to try:</b> interval scores for calibrated ranges; consistency across answers (sSFR = SFR − M*; central ⇒ M_host = M_halo); a whole description scored as one; harder regimes (survey noise, cutout-only satellites); ≥ 1000 steps and ≥ 2000 evaluation galaxies.</p></div></div>
+  </div>
+</section>
+
+<!-- ================================================================== 14 -->
+<section class="page" id="results" data-title="Results: numbers from answers" data-group="Language model">
+  <div class="head"><div class="kicker">results · SuperMock</div><h2>Numbers parsed from generated answers</h2>
+  <p class="sub">OLMo-1B, greedy decoding, 200 validation galaxies per regime. Parse rate ≥ 0.995 for every task and stage. FM head: the FM's own regression output on the test split.</p></div>
+  <div class="body">
+    <figure class="fig"><div class="frame"><img src="img/stage_compare.png" alt="Errors after SFT and GRPO relative to align for twelve metrics"></div>
+    <figcaption>Error of each stage divided by the error after align. SFT gives the gain; GRPO stays at the SFT level.</figcaption></figure>
+    <div class="split wl">
+      <div class="tw"><table>
+        <tr><th>shown</th><th>metric</th><th class="n">align</th><th class="n">SFT</th><th class="n">GRPO</th><th class="n">FM head</th></tr>
+        <tr><td rowspan="5">SED + phot</td><td>z NMAD</td><td class="n">0.0074</td><td class="n">0.0042</td><td class="n">0.0045</td><td class="n">0.0046</td></tr>
+        <tr><td>log M* MAE</td><td class="n">0.038</td><td class="n">0.024</td><td class="n">0.025</td><td class="n">0.029</td></tr>
+        <tr><td>log sSFR MAE</td><td class="n">0.167</td><td class="n">0.116</td><td class="n">0.113</td><td class="n">0.110</td></tr>
+        <tr><td>log M_halo MAE</td><td class="n">0.195</td><td class="n">0.184</td><td class="n">0.182</td><td class="n">0.151</td></tr>
+        <tr><td>t50 lookback MAE [Gyr]</td><td class="n">0.60</td><td class="n">0.44</td><td class="n">0.45</td><td class="n">–</td></tr>
+        <tr><td rowspan="4">cutout</td><td>z NMAD</td><td class="n">0.0234</td><td class="n">0.0242</td><td class="n">0.0230</td><td class="n">0.0210</td></tr>
+        <tr><td>morph. class acc.</td><td class="n">0.935</td><td class="n">0.960</td><td class="n">0.955</td><td class="n">–</td></tr>
+        <tr><td>B/T MAE</td><td class="n">0.042</td><td class="n">0.039</td><td class="n">0.038</td><td class="n">–</td></tr>
+        <tr><td>g − r MAE</td><td class="n">0.022</td><td class="n">0.013</td><td class="n">0.014</td><td class="n">–</td></tr>
+      </table></div>
+      <div class="col">
+        <ul>
+          <li>After SFT, z and log M* from text are at the level of the FM heads. log sSFR and halo mass from text are 5–20 % worse. (Different samples: 200 val galaxies vs 31k test galaxies.)</li>
+          <li>Morphology and size are aux facts: the FM never predicts them. The LM learns them from the cutout (both lanes) during align and SFT.</li>
+          <li><b>Tail:</b> the 200-galaxy evaluation contains almost no z &gt; 0.65 galaxy. Evaluate in z bins before quoting high-z numbers.</li>
+        </ul>
+      </div>
+    </div>
+    <figure class="fig"><div class="frame"><img src="img/sm_answers.png" alt="Parsed answers against truth for redshift, stellar mass, sSFR and halo mass"></div>
+    <figcaption>GRPO model, SED + photometry, parsed answers against truth (walkthrough notebook). Halo mass answers cluster at a few values.</figcaption></figure>
+    <div class="grid">
+      <div class="card">
+        <div style="display:flex;gap:12px;align-items:center"><img src="img/gal_3223.png" alt="" style="width:88px;border-radius:4px"><span class="small">val galaxy 3223 · cutout only · GRPO</span></div>
         <table class="qa"><tr><th>asked</th><th>answer</th><th>truth</th></tr>
           <tr><td>z</td><td class="a">0.619</td><td>0.633</td></tr>
           <tr><td>morphology</td><td class="a">bulge, B/T 0.77</td><td>bulge, 0.94</td></tr>
           <tr><td>r_e</td><td class="a">0.84″</td><td>1.01″</td></tr>
-          <tr><td>g−r, r−i</td><td class="a">1.50, 1.19</td><td>1.56, 1.31</td></tr>
           <tr><td>state, sSFR</td><td class="a">quenched, −11.01</td><td>quenched, −11.32</td></tr></table>
       </div>
-      <div>
-        <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px"><img src="img/gal_199.png" alt="" style="width:110px;border-radius:4px"><span class="small">cutout only · GRPO model</span></div>
+      <div class="card">
+        <div style="display:flex;gap:12px;align-items:center"><img src="img/gal_199.png" alt="" style="width:88px;border-radius:4px"><span class="small">val galaxy 199 · cutout only · GRPO</span></div>
         <table class="qa"><tr><th>asked</th><th>answer</th><th>truth</th></tr>
           <tr><td>z</td><td class="a">0.822</td><td>1.001</td></tr>
           <tr><td>morphology</td><td class="a">disk, B/T 0.16</td><td>interm., 0.33</td></tr>
           <tr><td>r_e</td><td class="a">1.12″</td><td>1.14″</td></tr>
-          <tr><td>g−r, r−i</td><td class="a">0.45, 0.68</td><td>0.44, 0.64</td></tr>
           <tr><td>state, sSFR</td><td class="a">star-forming, −9.43</td><td>star-forming, −9.76</td></tr></table>
       </div>
     </div>
   </div>
-  <div class="foot"><span>results · galaxies</span><span>11</span></div>
 </section>
 
-<section class="slide" id="12">
-  <h2>Particle sets and gapped time series through the same bridge</h2>
-  <div class="g2">
-    <div>
-      <p class="small"><b>Jets.</b> FM d = 128, 4 layers (0.81M), 72 tokens: 64 particles (set, pT-ordered, anchors Δη, Δφ) + 6 jet scalars + pileup + class (target). Resampler 72 → 16 into Qwen3-0.6B (d = 1024); LoRA r = 8. Align and SFT 1000 steps each, ~4 min per stage.</p>
-      <div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:start">
-        <img src="img/jet_191.png" alt="Constituents of test jet 191 in the eta-phi plane">
-        <table class="qa"><tr><th>asked</th><th>SFT answer</th><th>truth</th></tr>
-          <tr><td>class</td><td class="a">top quark</td><td>top quark</td></tr>
-          <tr><td>mass</td><td class="a">181.0 GeV</td><td>158.8 GeV</td></tr>
-          <tr><td>prongs</td><td class="a">three</td><td>three</td></tr>
-          <tr><td>pT</td><td class="a">411 GeV</td><td>399 GeV</td></tr>
-          <tr><td>τ21, τ32</td><td class="a">0.48, 0.12</td><td>0.58, 0.11</td></tr></table>
+<!-- ================================================================== 15 -->
+<section class="page" id="notes" data-title="Implementation notes and limits" data-group="Language model">
+  <div class="head"><div class="kicker">notes</div><h2>Implementation notes and current limits</h2></div>
+  <div class="body">
+    <div class="split">
+      <div class="col">
+        <h4>choices that mattered</h4>
+        <ul>
+          <li><b>Projector output gain</b> at the LM embedding RMS. Without it, align diverged in bf16.</li>
+          <li><b>⟨eos⟩ after every answer.</b> With the gain, this took stage-1 redshift NMAD from 0.028 (earlier bridge, spectra lane) to 0.0074.</li>
+          <li><b>Pass-through at inference:</b> shown entries return unchanged, so a preset score measures inference.</li>
+          <li><b>Shapes:</b> right-pad training batches to a multiple of 64. Never pad generation.</li>
+          <li><b>Frozen encoders:</b> FM and vision tower never change after stage 0. Only projectors, markers and LoRA are trained and saved.</li>
+          <li><b>One code path</b> for template, parser, metric and reward. A new task is a YAML entry.</li>
+        </ul>
       </div>
-      <table class="tight" style="margin-top:12px"><tr><th>200 test jets</th><th class="n">align</th><th class="n">SFT</th><th class="n">FM head</th></tr>
-        <tr><td>class accuracy</td><td class="n">0.995</td><td class="n">0.990</td><td class="n">0.982</td></tr>
-        <tr><td>mass MAE [GeV]</td><td class="n">6.1</td><td class="n">3.8</td><td class="n">4.2</td></tr>
-        <tr><td>pT relative error</td><td class="n">0.072</td><td class="n">0.021</td><td class="n">0.018</td></tr></table>
-    </div>
-    <div>
-      <p class="small"><b>Light curves.</b> FM d = 128, 4 layers, 45 tokens: r-band and g−r sequences (20 patches of 10 samples each, NaN gaps) + 4 scalars + class. MLP projector, 45 soft tokens into Qwen3-0.6B; SNR is an aux fact never tokenised.</p>
-      <div style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;align-items:start">
-        <img src="img/lc_195.png" alt="r-band light curve of test source 195, an eclipsing binary">
-        <table class="qa"><tr><th>asked</th><th>SFT answer</th><th>truth</th></tr>
-          <tr><td>class</td><td class="a">eclipsing binary</td><td>eclipsing binary</td></tr>
-          <tr><td>period</td><td class="a">21.95 d</td><td>18.99 d</td></tr>
-          <tr><td>amplitude</td><td class="a">1.22 mag</td><td>1.18 mag</td></tr>
-          <tr><td>SNR (aux)</td><td class="a">13</td><td>51</td></tr></table>
+      <div class="col">
+        <h4>limits</h4>
+        <ul>
+          <li>SuperMock has no noise; jets and light curves are synthetic. Survey-depth noise is not modelled yet.</li>
+          <li>Answers use fixed templates. The model does not produce free-form explanations.</li>
+          <li>GRPO with a point-estimate reward gives no gain over SFT (page 13).</li>
+          <li>The high-z tail (~1 % at z &gt; 0.65) is under-represented. Evaluate in bins; reweight regimes.</li>
+          <li>Training data stay in memory per GPU (fine to ~10⁷ records). A larger set needs a streaming loader.</li>
+          <li>Evaluations use 200 records per regime. Differences under ~5 % are not resolved.</li>
+        </ul>
+        <p class="small">Code, configs and the notebooks behind every number: <a href="https://github.com/nesar/sciglot">github.com/nesar/sciglot</a> (<code>examples/</code>, <code>docs/DESIGN.md</code>). Figures: <code>docs/make_page_figures.py</code>, <code>docs/make_figures.py</code>, example notebooks.</p>
       </div>
-      <table class="tight" style="margin-top:12px"><tr><th>200 test sources</th><th class="n">align</th><th class="n">SFT</th><th class="n">FM head</th></tr>
-        <tr><td>class accuracy</td><td class="n">0.950</td><td class="n">0.965</td><td class="n">0.949</td></tr>
-        <tr><td>period, median rel. error</td><td class="n">0.154</td><td class="n">0.099</td><td class="n">0.158</td></tr>
-        <tr><td>amplitude MAE [mag]</td><td class="n">0.100</td><td class="n">0.070</td><td class="n">0.068</td></tr></table>
     </div>
   </div>
-  <div class="foot"><span>results · jets and light curves (synthetic)</span><span>12</span></div>
 </section>
 
-<section class="slide" id="13">
-  <h2>Implementation notes and current limits</h2>
-  <div class="g2">
-    <div>
-      <h3>Choices that mattered</h3>
-      <ul>
-        <li><b>Projector output scale</b> (slide 7): without the RMS-initialised gain the bridge diverged in bf16.</li>
-        <li><b>EOS-terminated answers</b>: generation stops by itself; with projector normalisation this took stage-1 redshift NMAD from 0.028 (earlier PRISM bridge, spectra lane) to 0.0074.</li>
-        <li><b>Pass-through at inference</b>: shown entries are returned unchanged, so a score under a preset measures inference, not copying.</li>
-        <li><b>Shapes</b>: right-pad training to multiples of 64; never pad generation.</li>
-        <li><b>Frozen encoders</b>: FM and vision tower stay fixed; only projectors, markers and LoRA are trained and saved.</li>
-      </ul>
+<!-- ================================================================== A1 -->
+<section class="page" id="calo-data" data-title="ColliderML: external encoder" data-group="Appendix · ColliderML">
+  <div class="head"><div class="kicker">appendix · ColliderML calorimeter</div><h2>An encoder from another package, through the embedding lane</h2>
+  <p class="sub">ColliderML events (simulated pp collisions, full detector) have 10k–80k calorimeter hits. A Point-MAE backbone from <code>ssl_hep_np</code> encodes them. sciglot does not train this encoder; it stores 64 tokens per event and trains only the bridge and the LM.</p></div>
+  <div class="body">
+    <figure class="fig"><div class="frame"><img src="img/calo_event.png" alt="Calorimeter hits of one ttbar test event, transverse and side view"></div>
+    <figcaption>One test event (ttbar): 12,553 hits, 8 GeV. Colour = hit energy (training notebook).</figcaption></figure>
+    <div class="split">
+      <div class="col">
+        <h4>event → 64 tokens (once, offline)</h4>
+        <ol>
+          <li>Run the frozen backbone on all hits: one 256-d feature per hit, and one pooled event vector h.</li>
+          <li>Choose 63 region centres by farthest-point sampling over the hit positions.</li>
+          <li>Assign every hit to its nearest centre (a Voronoi partition; every hit counts).</li>
+          <li>Region token = mean hit feature + [log₁₀ E, r, η, cos φ, sin φ] of the energy-weighted centroid. Sort regions by energy.</li>
+          <li>Token 0 = [h, log₁₀ E_total, 0, 0, 0, 0]. Result: 64 × 261, stored as float16.</li>
+        </ol>
+        <script type="text/x-code" data-lang="yaml" data-title="examples/colliderml_calo/schema.yaml" data-link="https://github.com/nesar/sciglot/blob/master/examples/colliderml_calo/schema.yaml">
+        name: colliderml_calo
+        object: collision event
+        modalities:
+          tokens:  {type: embedding, shape: [64, 261], norm: none, role: input, dtype: float16}
+          calo:    {type: scalars, names: [n_hits, e_total, ecal_frac, barrel_frac], role: aux}
+          process: {type: categorical, names: [process], classes: [2], role: aux}
+        presets:
+          calo_tokens: [tokens]
+        </script>
+        <ul>
+          <li><b>Why precompute:</b> the backbone needs a GPU and the full hit list. With stored tokens, each LM step is cheap.</li>
+          <li><b>Splits:</b> fixed random subsets (20,000 / 2,000 / 4,000) of the backbone run's own train / val / test reserves. The backbone never saw a test event.</li>
+        </ul>
+      </div>
+      <div class="col">
+        <script type="text/x-code" data-lang="python" data-title="examples/colliderml_calo/calo_tokens.py · encode() (one event)" data-link="https://github.com/nesar/sciglot/blob/master/examples/colliderml_calo/calo_tokens.py">
+        hits, h = method.backbone(x, batch)             # per-hit (N, 256), event (B, 256)
+        f, pos, ev = hits[i], r[:, 1:] / 1000.0, r[:, 0]  # features, xyz [m], E [GeV]
+        k = min(N_REGIONS, n)                           # 63
+        centre = fps_plain(pos, None, ratio=(k - 0.5) / n, random_start=False)[:k]
+        region = knn_plain(pos[centre], pos, 1)[1]      # nearest centre of every hit
+        cnt = torch.bincount(region, minlength=k).clamp_min(1).float()
+        feat = torch.zeros(k, 256).index_add_(0, region, f) / cnt[:, None]
+        e_reg = torch.zeros(k).index_add_(0, region, ev)
+        cen = torch.zeros(k, 3).index_add_(0, region, pos * ev[:, None]) / e_reg[:, None]
+        rr = torch.hypot(cen[:, 0], cen[:, 1])
+        eta = torch.asinh(cen[:, 2] / rr)
+        phi = torch.atan2(cen[:, 1], cen[:, 0])
+        geo = torch.stack([torch.log10(e_reg), rr, eta, phi.cos(), phi.sin()], 1)
+        order = torch.argsort(e_reg, descending=True)
+        out[i, 1:1 + k] = torch.cat([feat, geo], 1)[order]
+        out[i, 0] = [*h[i], log10(E_total), 0, 0, 0, 0]
+        </script>
+        <script type="text/x-code" data-lang="yaml" data-title="examples/colliderml_calo/vlm.yaml" data-link="https://github.com/nesar/sciglot/blob/master/examples/colliderml_calo/vlm.yaml">
+        llm: {model_id: allenai/OLMo-1B-0724-hf, dtype: bfloat16}
+        lanes:
+          - {name: calo, kind: embedding, modality: tokens, dim: 261, projector: mlp}
+        lora: {r: 16, alpha: 32, dropout: 0.0}
+        regimes:
+          - {name: calo,     show: calo_tokens, tasks: all,        weight: 0.9}
+          - {name: describe, show: calo_tokens, tasks: [describe], weight: 0.1}
+        train: {stage: align, steps: 1000, batch: 16, lr: 1.0e-3, warmup: 50}
+        grpo: {group: 8, prompts: 4, steps: 100, max_new_tokens: 40, temperature: 0.8,
+               beta: 0.04, rewards: {format: 0.2, accuracy: 0.8}, lr: 5.0e-6}
+        </script>
+      </div>
     </div>
-    <div>
-      <h3>Limits</h3>
-      <ul>
-        <li>All three datasets are <b>noiseless</b> (SuperMock) or synthetic; survey-depth noise is not modelled yet.</li>
-        <li><b>GRPO</b> gives no gain over SFT with a point-estimate reward; interval scores and cross-answer consistency (sSFR = SFR − M*) are the next rewards to try.</li>
-        <li><b>High-z tail</b> under-represented (~1 % at z &gt; 0.65): evaluate in bins, reweight.</li>
-        <li>The light-curve FM <b>inpaints poorly</b> (fills gaps with the mean level) despite good global labels.</li>
-        <li>Training data are held in memory per GPU (fine to ~10⁷ records); a streaming loader is needed beyond.</li>
-      </ul>
-      <p class="small" style="margin-top:14px">Code, configs and the notebooks behind every number: <b>github.com/nesar/sciglot</b> (<code>examples/</code>, <code>docs/DESIGN.md</code>). Figures: <code>docs/make_figures.py</code>.</p>
+    <figure class="fig"><div class="frame"><img src="img/calo_tokens.png" alt="Region centroids in eta-phi and the 64 by 261 token matrix"></div>
+    <figcaption>Left: hits (grey) and the 63 region centroids (colour = region energy). Right: the 64 × 261 tokens, standardised per feature for display.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ================================================================== A2 -->
+<section class="page" id="calo-train" data-title="ColliderML: text and training" data-group="Appendix · ColliderML">
+  <div class="head"><div class="kicker">appendix · ColliderML calorimeter</div><h2>Facts from raw hits, six tasks, the same three stages</h2>
+  <p class="sub">The facts come from the raw hits, not from the backbone. The questions therefore test what the 64 tokens retain about the event.</p></div>
+  <div class="body">
+    <div class="split">
+      <div class="col">
+        <script type="text/x-code" data-lang="yaml" data-title="examples/colliderml_calo/tasks.yaml" data-link="https://github.com/nesar/sciglot/blob/master/examples/colliderml_calo/tasks.yaml">
+        object: collision event
+        derive:
+          activity: {from: n_hits, bins: [20000, 35000], labels: [quiet, typical, busy]}
+        tasks:
+          - name: process
+            questions: ["Which physics process produced this {object}?",
+                        "Is this a ttbar or a gluon-fusion Higgs event?", "Classify this {object}."]
+            answer: "This is a {process} event."
+            labels: {process: {0: gluon-fusion Higgs (ggF), 1: top-quark pair (ttbar)}}
+          - name: n_hits
+            answer: "The calorimeters recorded {n_hits:.0f} hits."
+            rewards: {n_hits: {kind: rel_1pz, scale: 0.1}}
+          - name: energy
+            answer: "The total calorimeter energy is {e_total:.0f} GeV."
+            rewards: {e_total: {kind: rel_1pz, scale: 0.1}}
+          - name: ecal_frac
+            answer: "The ECAL holds a fraction {ecal_frac:.2f} of the calorimeter energy."
+            rewards: {ecal_frac: {scale: 0.05}}
+          - name: barrel_frac
+            answer: "The barrel holds a fraction {barrel_frac:.2f} of the calorimeter energy."
+            rewards: {barrel_frac: {scale: 0.05}}
+          - name: activity
+            answer: "This is a {activity} event."
+        caption: [process, n_hits, energy, ecal_frac]
+        </script>
+      </div>
+      <div class="col">
+        <h4>facts of one event (from raw hits)</h4>
+        <script type="text/x-code" data-lang="python" data-title="examples/colliderml_calo/calo_tokens.py · event_facts()" data-link="https://github.com/nesar/sciglot/blob/master/examples/colliderml_calo/calo_tokens.py">
+        tot = float(e.sum())
+        ecal = np.isin(det, DETECTOR_GROUPS[source]["ecal"])
+        barrel = np.isin(det, BARREL.get(source, ()))     # ECAL + HCAL barrel codes
+        return {"n_hits": float(len(e)), "e_total": tot,
+                "ecal_frac": float(e[ecal].sum() / tot),
+                "barrel_frac": float(e[barrel].sum() / tot)}
+        </script>
+        <div class="tw"><table class="qa">
+          <tr><th>test event 21748</th><th>GRPO answer</th><th>truth</th><th class="n">reward</th></tr>
+          <tr><td>process</td><td class="a">ttbar</td><td>ttbar</td><td class="n">1.000</td></tr>
+          <tr><td>n_hits</td><td class="a">34019</td><td>34219</td><td class="n">0.955</td></tr>
+          <tr><td>energy</td><td class="a">25 GeV</td><td>26.4 GeV</td><td class="n">0.771</td></tr>
+          <tr><td>ecal_frac</td><td class="a">0.78</td><td>0.738</td><td class="n">0.586</td></tr>
+          <tr><td>barrel_frac</td><td class="a">0.40</td><td>0.280</td><td class="n">0.280</td></tr>
+          <tr><td>activity</td><td class="a">typical</td><td>typical</td><td class="n">1.000</td></tr>
+        </table></div>
+        <figure class="fig"><div class="frame"><img src="img/calo_probe.png" alt="PCA of the backbone event vector coloured by process and by hit count"></div>
+        <figcaption>The frozen event vector h already separates the processes (logistic probe ROC AUC 0.959) and encodes the hit count (ridge R² of log hits 0.917).</figcaption></figure>
+      </div>
+    </div>
+    <figure class="fig"><div class="frame"><img src="img/calo_vlm_curves.png" alt="Align and SFT loss for ColliderML"></div>
+    <figcaption>Align (projector + markers, 9.47M) then SFT (+ LoRA, 21.53M): 1000 steps each, 16 items per step, one GPU tile; 3.2 and 4.0 min.</figcaption></figure>
+    <figure class="fig"><div class="frame"><img src="img/calo_grpo_log.png" alt="GRPO reward, within-group std and KL for ColliderML"></div>
+    <figcaption>GRPO (LoRA, 12.06M): 100 steps, 5.3 min. Same picture as SuperMock: format 1.0 from the start, KL ≤ 10⁻³, no trend in the reward.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ================================================================== A3 -->
+<section class="page" id="calo-results" data-title="ColliderML: results and deployment" data-group="Appendix · ColliderML">
+  <div class="head"><div class="kicker">appendix · ColliderML calorimeter</div><h2>Results on held-out events, and the deployed path</h2>
+  <p class="sub">200 test events per question. Every answer parses at every stage.</p></div>
+  <div class="body">
+    <div class="split wr">
+      <div class="tw"><table>
+        <tr><th>question</th><th class="n">align</th><th class="n">SFT</th><th class="n">GRPO</th></tr>
+        <tr><td>process (ttbar / ggF), accuracy</td><td class="n">0.875</td><td class="n">0.890</td><td class="n">0.890</td></tr>
+        <tr><td>hit count, median rel. error</td><td class="n">0.130</td><td class="n">0.078</td><td class="n">0.078</td></tr>
+        <tr><td>total energy, median rel. error</td><td class="n">0.180</td><td class="n">0.096</td><td class="n">0.095</td></tr>
+        <tr><td>ECAL fraction, MAE</td><td class="n">0.053</td><td class="n">0.050</td><td class="n">0.050</td></tr>
+        <tr><td>barrel fraction, MAE</td><td class="n">0.109</td><td class="n">0.073</td><td class="n">0.070</td></tr>
+        <tr><td>activity (3 classes), accuracy</td><td class="n">0.650</td><td class="n">0.840</td><td class="n">0.845</td></tr>
+      </table></div>
+      <div class="col">
+        <ul>
+          <li>SFT gives the gain. GRPO changes each score by at most 0.005.</li>
+          <li>Process accuracy 0.89 from text vs ROC AUC 0.959 from a linear probe on h: the LM uses most, not all, of the class information.</li>
+          <li>Above ~35,000 hits the hit-count answers repeat a few values (rows near 37,000 and 67,000 in the scatter).</li>
+          <li>The ECAL fraction has a narrow distribution (mean 0.76, σ 0.077). A constant answer at the mean gives MAE ≈ 0.8 σ ≈ 0.061 (normal case). The model gets 0.050.</li>
+        </ul>
+      </div>
+    </div>
+    <figure class="fig"><div class="frame"><img src="img/calo_eval.png" alt="Process confusion matrix and parsed hit count and energy against truth"></div>
+    <figcaption>GRPO model, 200 test events per task (training notebook).</figcaption></figure>
+    <div class="split">
+      <div class="col">
+        <h4>deployment: raw hits in, text out</h4>
+        <script type="text/x-code" data-lang="python" data-title="examples/colliderml_calo/deploy.py · CaloAssistant" data-link="https://github.com/nesar/sciglot/blob/master/examples/colliderml_calo/deploy.py">
+        bot = CaloAssistant(ssl_ckpt="<ssl_henp run>/last.ckpt", vlm_ckpt="runs/vlm_grpo/final")
+
+        def ask(self, hits, questions, max_new_tokens=48, tokens=None):
+            tok = self.tokens(hits) if tokens is None else tokens   # backbone + 64 tokens
+            t = torch.as_tensor(tok, device=self.device)[None].expand(len(qs), -1, -1)
+            prompt_ids, _ = self.vlm.encode_text(qs)
+            batch = {"lanes": {self.lane: t}, "shown": {self.lane: [True] * len(qs)},
+                     "prompt_ids": prompt_ids}
+            return self.vlm.generate(batch, max_new_tokens=max_new_tokens, do_sample=False)
+        </script>
+        <ul>
+          <li>Same path as training: backbone → 64 tokens → projector → LM. Nothing is read from the store.</li>
+          <li>One GPU tile, medians over 50 events: 0.07 s for the tokens, 0.56 s for two answers.</li>
+          <li>Whole example (tokens of 26,000 events on 12 tiles, store, three stages, evaluations, notebooks): one 19-min job.</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h4>questions outside the templates (GRPO model)</h4>
+        <div class="tw"><table class="qa">
+          <tr><th>question</th><th>answer</th></tr>
+          <tr><td>Describe this collision event.</td><td class="a">This is a top-quark pair (ttbar) event. The calorimeters recorded 25137 hits. The total calorimeter energy is 18 GeV. The ECAL holds a fraction 0.82 of the calorimeter energy.</td></tr>
+          <tr><td>Is most of the energy in the electromagnetic calorimeter?</td><td class="a">The ECAL holds a fraction 0.82 of the calorimeter energy.</td></tr>
+          <tr><td>Was this event likely to contain top quarks?</td><td class="a">This is a top-quark pair (ttbar) event.</td></tr>
+        </table></div>
+        <p class="small">Truth: ttbar, 30,118 hits, 21.4 GeV, ECAL fraction 0.85. The model maps each new wording to the nearest trained template. It does not answer "yes" or "no".</p>
+      </div>
     </div>
   </div>
-  <div class="foot"><span>notes</span><span>13</span></div>
 </section>
 
-<div class="nav" aria-label="slide navigation"><button id="prev" aria-label="previous slide">←</button><span id="pos">1 / 13</span><button id="next" aria-label="next slide">→</button></div>
+<!-- ================================================================== A4 -->
+<section class="page" id="other" data-title="Jets and light curves" data-group="Appendix · other data">
+  <div class="head"><div class="kicker">appendix · synthetic data</div><h2>Particle sets and gapped time series through the same bridge</h2>
+  <p class="sub">Two small synthetic datasets test the other tokenizer types: <code>set</code> (particles) and <code>sequence</code> with gaps. Both use the sciglot FM and OLMo-1B.</p></div>
+  <div class="body">
+    <div class="split">
+      <div class="col">
+        <h4>boosted jets (QCD, W → qq, t → bqq)</h4>
+        <ul>
+          <li>FM d = 128, 4 layers (0.81M). 72 tokens: ≤ 64 constituents [log pT, Δη, Δφ, log E] (set, pT-ordered, anchors Δη, Δφ) + 6 jet scalars + pileup + class (target, never shown).</li>
+          <li>Resampler 72 → 16 soft tokens. LoRA r = 8. Align and SFT 1000 steps each, ~4 min per stage.</li>
+          <li>24,000 / 3,000 / 3,080 jets, split by event.</li>
+        </ul>
+        <div style="display:grid;grid-template-columns:140px minmax(0,1fr);gap:14px;align-items:start">
+          <img src="img/jet_191.png" alt="Constituents of test jet 191 in the eta-phi plane" style="border-radius:4px">
+          <table class="qa"><tr><th>asked</th><th>SFT</th><th>truth</th></tr>
+            <tr><td>class</td><td class="a">top quark</td><td>top quark</td></tr>
+            <tr><td>mass</td><td class="a">174.0 GeV</td><td>158.8 GeV</td></tr>
+            <tr><td>prongs</td><td class="a">three</td><td>three</td></tr>
+            <tr><td>pT</td><td class="a">410 GeV</td><td>399 GeV</td></tr>
+            <tr><td>τ21, τ32</td><td class="a">0.48, 0.11</td><td>0.58, 0.11</td></tr></table>
+        </div>
+        <div class="tw"><table><tr><th>200 test jets</th><th class="n">align</th><th class="n">SFT</th><th class="n">FM head</th></tr>
+          <tr><td>class accuracy</td><td class="n">0.995</td><td class="n">0.990</td><td class="n">0.982</td></tr>
+          <tr><td>mass MAE [GeV]</td><td class="n">3.8</td><td class="n">3.1</td><td class="n">4.2</td></tr>
+          <tr><td>pT relative error</td><td class="n">0.025</td><td class="n">0.013</td><td class="n">0.018</td></tr></table></div>
+      </div>
+      <div class="col">
+        <h4>light curves (constant, pulsator, eclipsing binary, flare)</h4>
+        <ul>
+          <li>FM d = 128, 4 layers. 45 tokens: r-band Δmag and g − r (200 samples over 100 d, seasonal gaps as NaN, 20 patches of 10) + 4 scalars + class.</li>
+          <li>MLP projector, 45 soft tokens. SNR is an aux fact: the LM learns it, the FM never sees it as a target.</li>
+          <li>16,000 / 2,000 / 1,978 sources, random split.</li>
+        </ul>
+        <div style="display:grid;grid-template-columns:180px minmax(0,1fr);gap:14px;align-items:start">
+          <img src="img/lc_195.png" alt="r-band light curve of test source 195, an eclipsing binary" style="border-radius:4px">
+          <table class="qa"><tr><th>asked</th><th>SFT</th><th>truth</th></tr>
+            <tr><td>class</td><td class="a">eclipsing binary</td><td>eclipsing binary</td></tr>
+            <tr><td>period</td><td class="a">19.45 d</td><td>18.99 d</td></tr>
+            <tr><td>amplitude</td><td class="a">1.10 mag</td><td>1.18 mag</td></tr>
+            <tr><td>SNR (aux)</td><td class="a">22</td><td>51</td></tr></table>
+        </div>
+        <div class="tw"><table><tr><th>200 test sources</th><th class="n">align</th><th class="n">SFT</th><th class="n">FM head</th></tr>
+          <tr><td>class accuracy</td><td class="n">0.955</td><td class="n">0.945</td><td class="n">0.949</td></tr>
+          <tr><td>period, median rel. error</td><td class="n">0.123</td><td class="n">0.096</td><td class="n">0.158</td></tr>
+          <tr><td>amplitude MAE [mag]</td><td class="n">0.084</td><td class="n">0.067</td><td class="n">0.068</td></tr></table></div>
+        <p class="small">The light-curve FM fills gaps with the mean level (poor inpainting), but its global labels are good.</p>
+      </div>
+    </div>
+  </div>
+</section>
 
+</main>
+</div>
+
+<script src="vendor/highlight.min.js"></script>
 <script>
-{
-  const mods = [["SED", 20, "var(--sed)"], ["phot", 20, "var(--phot)"], ["SFH", 15, "var(--sfh)"], ["MAH", 13, "var(--mah)"],
-                ["host MAH", 13, "var(--host)"], ["scalars", 23, "var(--sca)"], ["cutout", 64, "var(--img)"]];
-  const tot = mods.reduce((a, m) => a + m[1], 0);
-  document.getElementById("budget").innerHTML = mods.map(m => `<div style="width:${100 * m[1] / tot}%;background:${m[2]}">${m[1]}</div>`).join("");
-  document.getElementById("blegend").innerHTML = mods.map(m => `<span><i style="background:${m[2]}"></i>${m[0]}</span>`).join("");
-
-  const ns = "http://www.w3.org/2000/svg";
-  const strip = (id, x, y, w, h, segs) => {
-    const g = document.getElementById(id), n = segs.reduce((a, s) => a + s[0], 0), tw = w / n; let cx = x;
-    for (const [k, c] of segs) for (let i = 0; i < k; i++) {
-      const r = document.createElementNS(ns, "rect");
-      r.setAttribute("x", cx + 0.5); r.setAttribute("y", y); r.setAttribute("width", Math.max(tw - 1, 0.8)); r.setAttribute("height", h); r.setAttribute("fill", c);
-      g.appendChild(r); cx += tw;
+(function () {
+  // ---------------------------------------------------------------- code blocks
+  function dedent(s) {
+    var lines = s.replace(/^\s*\n/, '').replace(/\s+$/, '').split('\n');
+    var ind = Math.min.apply(null, lines.filter(function (l) { return l.trim(); }).map(function (l) { return l.match(/^ */)[0].length; }));
+    return lines.map(function (l) { return l.slice(ind); }).join('\n');
+  }
+  document.querySelectorAll('script[type="text/x-code"]').forEach(function (s) {
+    var code = dedent(s.textContent), lang = s.dataset.lang || 'plaintext';
+    var box = document.createElement('div'); box.className = 'code';
+    if (s.dataset.title) {
+      var fn = document.createElement('div'); fn.className = 'fn';
+      fn.innerHTML = '<span class="dotc"></span>';
+      var t = document.createElement(s.dataset.link ? 'a' : 'span'); t.textContent = s.dataset.title;
+      if (s.dataset.link) t.href = s.dataset.link;
+      fn.appendChild(t); box.appendChild(fn);
     }
-  };
-  strip("t-in", 270, 50, 500, 44, [[20, "#7fd3a0"], [20, "#a9e6c0"], [15, "#7fd7e6"], [26, "#b6ecf5"], [23, "#ffd36b"], [64, "#d2b6ff"]]);
-  strip("t-hid", 270, 200, 500, 44, [[168, "#ffffffc0"]]);
-  strip("t-lm", 820, 50, 640, 44, [[3, "#0b0f1a"], [60, "#a9e6c0"], [3, "#0b0f1a"], [3, "#0b0f1a"], [50, "#d2b6ff"], [3, "#0b0f1a"], [40, "#ffffff"]]);
-
-  const slides = [...document.querySelectorAll(".slide")];
-  const pos = document.getElementById("pos");
-  let i = 0;
-  const fit = () => {
-    const s = Math.min(innerWidth / 1600, innerHeight / 900);
-    slides.forEach(el => { el.style.transform = `translate(-50%,-50%) scale(${s})`; });
-  };
-  const show = k => {
-    i = Math.max(0, Math.min(slides.length - 1, k));
-    slides.forEach((el, j) => el.classList.toggle("on", j === i));
-    pos.textContent = `${i + 1} / ${slides.length}`;
-    if (location.hash !== `#${i + 1}`) history.replaceState(null, "", `#${i + 1}`);
-  };
-  const fromHash = () => { const n = parseInt(location.hash.slice(1), 10); show(Number.isFinite(n) ? n - 1 : 0); };
-  document.getElementById("prev").addEventListener("click", () => show(i - 1));
-  document.getElementById("next").addEventListener("click", () => show(i + 1));
-  document.addEventListener("keydown", e => {
-    if (matchMedia("(max-width:820px)").matches) return;
-    if (["ArrowRight", "PageDown", " ", "ArrowDown"].includes(e.key)) { e.preventDefault(); show(i + 1); }
-    else if (["ArrowLeft", "PageUp", "ArrowUp"].includes(e.key)) { e.preventDefault(); show(i - 1); }
-    else if (e.key === "Home") show(0); else if (e.key === "End") show(slides.length - 1);
+    var btn = document.createElement('button'); btn.className = 'copy'; btn.type = 'button'; btn.textContent = 'Copy';
+    btn.addEventListener('click', function () {
+      navigator.clipboard && navigator.clipboard.writeText(code).then(function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1200); });
+    });
+    box.appendChild(btn);
+    var pre = document.createElement('pre'), c = document.createElement('code'); c.className = 'hljs';
+    if (window.hljs && hljs.getLanguage(lang)) c.innerHTML = hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
+    else c.textContent = code;
+    pre.appendChild(c); box.appendChild(pre);
+    s.replaceWith(box);
   });
-  addEventListener("resize", fit);
-  addEventListener("hashchange", fromHash);
-  fit(); fromHash();
-}
+
+  // ---------------------------------------------------------------- token budget strip
+  var mods = [['SED', 20, 'var(--m-sed)'], ['phot', 20, 'var(--m-phot)'], ['SFH', 15, 'var(--m-sfh)'], ['MAH', 13, 'var(--m-mah)'],
+              ['host MAH', 13, 'var(--m-host)'], ['scalars', 23, 'var(--m-sca)'], ['cutout', 64, 'var(--m-img)']];
+  var tot = mods.reduce(function (a, m) { return a + m[1]; }, 0);
+  document.getElementById('budget').innerHTML = mods.map(function (m) { return '<div style="width:' + (100 * m[1] / tot) + '%;background:' + m[2] + '">' + m[1] + '</div>'; }).join('');
+  document.getElementById('blegend').innerHTML = mods.map(function (m) { return '<span><i style="background:' + m[2] + '"></i>' + m[0] + '</span>'; }).join('');
+
+  // ---------------------------------------------------------------- lightbox
+  document.addEventListener('click', function (e) {
+    var img = e.target.closest('figure.fig img');
+    if (img) {
+      var lb = document.createElement('div'); lb.className = 'lightbox';
+      var big = document.createElement('img'); big.src = img.src; big.alt = img.alt; lb.appendChild(big);
+      lb.addEventListener('click', function () { lb.remove(); });
+      document.body.appendChild(lb); return;
+    }
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { var lb = document.querySelector('.lightbox'); if (lb) lb.remove(); } });
+
+  // ---------------------------------------------------------------- navigation
+  var pages = Array.prototype.slice.call(document.querySelectorAll('section.page'));
+  var body = document.body, side = document.getElementById('side');
+  var counter = document.getElementById('counter'), progress = document.getElementById('progress');
+  var links = [], cur = 0, lastGroup = null;
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  pages.forEach(function (p, i) {
+    var g = p.dataset.group;
+    if (g && g !== lastGroup) { var h = document.createElement('div'); h.className = 'grp'; h.textContent = g; side.appendChild(h); }
+    lastGroup = g;
+    var a = document.createElement('a'); a.href = '#' + p.id;
+    a.innerHTML = '<span class="n">' + String(i + 1).padStart(2, '0') + '</span><span></span>';
+    a.lastChild.textContent = p.dataset.title;
+    side.appendChild(a); links.push(a);
+    var nav = document.createElement('nav'); nav.className = 'pager'; nav.setAttribute('aria-label', 'Page navigation');
+    function card(j, cls, lbl) {
+      var c = document.createElement('a'); c.href = '#' + pages[j].id; c.className = cls;
+      c.innerHTML = '<span class="lbl"></span><span class="ttl"></span>';
+      c.firstChild.textContent = lbl; c.lastChild.textContent = pages[j].dataset.title; return c;
+    }
+    if (i > 0) nav.appendChild(card(i - 1, 'pv', '← previous'));
+    if (i < pages.length - 1) nav.appendChild(card(i + 1, 'nx', 'next →'));
+    p.appendChild(nav);
+  });
+  function mark(i) {
+    cur = i;
+    links.forEach(function (a, j) { a.setAttribute('aria-current', j === i ? 'true' : 'false'); });
+    counter.textContent = String(i + 1).padStart(2, '0') + ' / ' + String(pages.length).padStart(2, '0');
+    progress.style.width = (100 * (i + 1) / pages.length) + '%';
+  }
+  function show(i, push) {
+    i = Math.max(0, Math.min(pages.length - 1, i));
+    if (body.classList.contains('paged')) {
+      pages.forEach(function (p, j) { p.classList.toggle('on', j === i); });
+      window.scrollTo(0, 0);
+    } else {
+      pages[i].scrollIntoView();
+    }
+    mark(i);
+    if (push !== false && location.hash !== '#' + pages[i].id) history.replaceState(null, '', '#' + pages[i].id);
+  }
+  function fromHash() {
+    var id = location.hash.slice(1), i = pages.findIndex(function (p) { return p.id === id; });
+    show(i < 0 ? 0 : i, false);
+  }
+  function setView(v) {
+    body.classList.toggle('paged', v === 'paged'); body.classList.toggle('all', v === 'all');
+    document.getElementById('v-paged').setAttribute('aria-pressed', v === 'paged');
+    document.getElementById('v-all').setAttribute('aria-pressed', v === 'all');
+    store('sciglot-view', v); show(cur, false);
+  }
+  document.getElementById('v-paged').addEventListener('click', function () { setView('paged'); });
+  document.getElementById('v-all').addEventListener('click', function () { setView('all'); });
+  side.addEventListener('click', function () { body.classList.remove('nav-open'); });
+  document.getElementById('nav-toggle').addEventListener('click', function () {
+    var o = body.classList.toggle('nav-open'); this.setAttribute('aria-expanded', o);
+  });
+  window.addEventListener('hashchange', fromHash);
+  document.addEventListener('keydown', function (e) {
+    if (e.target.closest && e.target.closest('input, textarea')) return;
+    if (!body.classList.contains('paged') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); show(cur + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(cur - 1); }
+    else if (e.key === 'Home') show(0); else if (e.key === 'End') show(pages.length - 1);
+  });
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) {
+      if (!body.classList.contains('all')) return;
+      es.forEach(function (en) { if (en.isIntersecting) mark(pages.indexOf(en.target)); });
+    }, { rootMargin: '-40% 0px -55% 0px' });
+    pages.forEach(function (p) { io.observe(p); });
+  }
+  var v = store('sciglot-view');
+  if (v === 'all') { body.classList.remove('paged'); body.classList.add('all'); document.getElementById('v-paged').setAttribute('aria-pressed', false); document.getElementById('v-all').setAttribute('aria-pressed', true); }
+  fromHash();
+})();
 </script>
 </body>
 </html>

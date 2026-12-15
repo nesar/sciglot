@@ -69,13 +69,11 @@ def toy_store(tmp_path_factory):
     return w.close()
 
 
-@pytest.fixture(scope="session")
-def tiny_lm(tmp_path_factory):
-    """A 2-layer GPT-2 with a word-level tokenizer, saved locally (no downloads)."""
-    from tokenizers import Tokenizer, models, pre_tokenizers, trainers
-    from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
+def _word_tokenizer(specials, bos: str | None = None):
+    """Word-level tokenizer over a small corpus of the toy tasks' words and numbers (no downloads)."""
+    from tokenizers import Tokenizer, models, pre_tokenizers, processors, trainers
+    from transformers import PreTrainedTokenizerFast
 
-    root = tmp_path_factory.mktemp("lm")
     corpus = ["Question: What is the amplitude of this source? Answer: The amplitude is 1.23.",
               "It is of kind alpha beta gamma. It is small medium large with period 4.5.",
               "It is a heavy source. It is a light source of mass 0.42. Describe this source."]
@@ -83,10 +81,43 @@ def tiny_lm(tmp_path_factory):
     tk = Tokenizer(models.WordLevel(unk_token="[UNK]"))
     tk.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.WhitespaceSplit(), pre_tokenizers.Digits(individual_digits=True),
                                                 pre_tokenizers.Punctuation()])
-    tk.train_from_iterator(corpus, trainers.WordLevelTrainer(special_tokens=["[UNK]", "[PAD]", "<eos>"]))
-    tok = PreTrainedTokenizerFast(tokenizer_object=tk, unk_token="[UNK]", pad_token="[PAD]", eos_token="<eos>")
+    tk.train_from_iterator(corpus, trainers.WordLevelTrainer(special_tokens=specials))
+    if bos:                                               # prepend BOS like Gemma's tokenizer
+        tk.post_processor = processors.TemplateProcessing(single=f"{bos} $A", special_tokens=[(bos, tk.token_to_id(bos))])
+    return PreTrainedTokenizerFast(tokenizer_object=tk, unk_token="[UNK]", pad_token="[PAD]", eos_token="<eos>",
+                                   **({"bos_token": bos} if bos else {}))
+
+
+@pytest.fixture(scope="session")
+def tiny_lm(tmp_path_factory):
+    """A 2-layer GPT-2 with a word-level tokenizer, saved locally (no downloads)."""
+    from transformers import GPT2Config, GPT2LMHeadModel
+
+    root = tmp_path_factory.mktemp("lm")
+    tok = _word_tokenizer(["[UNK]", "[PAD]", "<eos>"])
     tok.save_pretrained(root)
     cfg = GPT2Config(vocab_size=len(tok), n_positions=512, n_embd=64, n_layer=2, n_head=4,
                      eos_token_id=tok.eos_token_id, pad_token_id=tok.pad_token_id)
     GPT2LMHeadModel(cfg).save_pretrained(root)
+    return str(root)
+
+
+@pytest.fixture(scope="session")
+def tiny_gemma4(tmp_path_factory):
+    """A 3-layer Gemma 4 (multimodal class, as real Gemma 4 checkpoints load) with per-layer token embeddings, scaled
+    input embeddings, a shared-KV layer and a BOS-adding tokenizer. Needs transformers >= 5."""
+    tr = pytest.importorskip("transformers")
+    if not hasattr(tr, "Gemma4ForConditionalGeneration"):
+        pytest.skip("transformers without Gemma 4")
+    root = tmp_path_factory.mktemp("gemma4")
+    tok = _word_tokenizer(["[PAD]", "<eos>", "<bos>", "[UNK]", "<image>", "<video>", "<audio>"], bos="<bos>")  # pad 0, eos 1, bos 2
+    tok.save_pretrained(root)
+    text = dict(vocab_size=len(tok), hidden_size=64, intermediate_size=128, num_hidden_layers=3, num_attention_heads=4,
+                num_key_value_heads=1, head_dim=16, global_head_dim=16, hidden_size_per_layer_input=8,
+                vocab_size_per_layer_input=len(tok), num_kv_shared_layers=1, sliding_window=16,
+                layer_types=["sliding_attention", "full_attention", "full_attention"],   # the last reuses layer 1's KV
+                pad_token_id=tok.pad_token_id, bos_token_id=tok.bos_token_id, eos_token_id=tok.eos_token_id)
+    cfg = tr.Gemma4Config(text_config=text, vision_config=None, audio_config=None, image_token_id=4, video_token_id=5,
+                          audio_token_id=6)
+    tr.Gemma4ForConditionalGeneration(cfg).save_pretrained(root)
     return str(root)

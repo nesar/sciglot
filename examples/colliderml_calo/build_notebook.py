@@ -59,7 +59,7 @@ events, using a self-supervised calorimeter foundation model as its eyes.
 
 ```
 raw hits ──► ssl_hep_np Transformer (Point-MAE pretrained, frozen) ──► 63 regions + 1 event token (calo_tokens.py)
-         ──► sciglot embedding lane ──► MLP projector ──► Qwen3-0.6B (+ LoRA) ──► answer
+         ──► sciglot embedding lane ──► MLP projector ──► OLMo-1B (+ LoRA) ──► answer
 ```
 
 | stage | code | what is trained |
@@ -208,8 +208,8 @@ deployment = [
 md("""# Deploying the calorimeter assistant
 
 A deployed model needs three things: the ssl_hep_np backbone checkpoint (`last.ckpt` of the pretraining run), the
-trained VLM parts (`runs/<stage>/final`: projector and LoRA weights, about 50 MB), and the base language model
-(Qwen3-0.6B, read from the Hugging Face cache; compute nodes are offline). `deploy.CaloAssistant` puts them
+trained VLM parts (`runs/<stage>/final`: projector and LoRA weights, about 60 MB), and the base language model
+(OLMo-1B, allenai/OLMo-1B-0724-hf, read from the Hugging Face cache; compute nodes are offline). `deploy.CaloAssistant` puts them
 together. An event goes through the same path as in training, `raw hits → backbone → calo_tokens.encode → projector
 → LM`, but nothing is read from the store: any event the backbone accepts can be asked about.
 

@@ -20,6 +20,11 @@
 
 Field types: a field with a `:fmt` spec is numeric (parsed as a number); a field without one is categorical
 (parsed as one of its known labels: bins labels, `labels:` maps, or values seen in facts).
+
+A variant may give its own `regex:` (searched in the generated text; named groups are fields) to accept looser answers
+than its template, e.g. for held-out questions the model was never trained on:
+          - {when: "mass > 80.4", text: "Yes.", regex: "(?i)^\\W*yes\\b"}
+          - {text: "No.", regex: "(?i)^\\W*no\\b"}
 """
 
 from __future__ import annotations
@@ -82,7 +87,8 @@ class TaskSet:
         self.tasks: dict[str, Task] = {}
         for t in cfg.get("tasks") or []:
             ans = t["answer"]
-            variants = [Variant(a["text"], a.get("when")) for a in ans] if isinstance(ans, list) else [Variant(ans)]
+            variants = ([Variant(a["text"], a.get("when"), re.compile(a["regex"]) if a.get("regex") else None) for a in ans]
+                        if isinstance(ans, list) else [Variant(ans)])
             self.tasks[t["name"]] = Task(t["name"], t.get("questions") or [f"What is the {t['name']} of this {{object}}?"],
                                          variants, t.get("metrics") or {}, t.get("rewards") or {}, t.get("labels") or {})
         self._label_sets: dict[str, set] = {}

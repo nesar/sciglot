@@ -1,5 +1,5 @@
 # Calorimeter "science-language model": pretrained ssl_hep_np backbone tokens (precomputed by embed.py)
-# -> MLP projector -> Qwen3-0.6B. Stages (GPU node; see README): align -> SFT (+LoRA) -> GRPO.
+# -> MLP projector -> OLMo-1B (AllenAI). Stages (GPU node; see README): align -> SFT (+LoRA) -> GRPO.
 #   sciglot train-vlm --config vlm.yaml                                            (align)
 #   sciglot train-vlm --config vlm.yaml out=runs/vlm_sft train.stage=sft train.init_from=runs/vlm_align/final train.lr=2.0e-4
 #   sciglot grpo      --config vlm.yaml out=runs/vlm_grpo train.init_from=runs/vlm_sft/final
@@ -7,7 +7,7 @@
 store: runs/store                                  # written by embed.py build
 tasks: tasks.yaml
 out: runs/vlm_align
-llm: {model_id: Qwen/Qwen3-0.6B, dtype: bfloat16}
+llm: {model_id: allenai/OLMo-1B-0724-hf, dtype: bfloat16}
 lanes:
   # 64 precomputed tokens of 261 values -> 64 LM tokens
   - {name: calo, kind: embedding, modality: tokens, dim: 261, projector: mlp}

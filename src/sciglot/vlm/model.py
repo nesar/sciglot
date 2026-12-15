@@ -4,11 +4,13 @@
       - {name: obs,  kind: fm,     fm_ckpt: /path/ckpt_best.pt, projector: mlp}            # sciglot FoundationModel
       - {name: img,  kind: vision, modality: stamp, model_id: google/siglip2-base-patch16-224,
          transform: asinh_rgb, projector: mlp}                                              # pretrained vision tower
-    llm: {model_id: allenai/OLMo-1B-0724-hf, dtype: bfloat16}
+    llm: {model_id: allenai/OLMo-1B-0724-hf, dtype: bfloat16}     # or google/gemma-4-E2B (needs transformers 5)
     lora: {r: 16, alpha: 32, dropout: 0.05}           # optional (stage 2 / GRPO)
 
-Each sample's input sequence is  [<lane start> lane tokens <lane end>]* + prompt (+ answer while training);
-a lane is omitted for samples that do not show it. Encoders are frozen by default; projectors, the lane marker
+Each sample's input sequence is  [<bos>] [<lane start> lane tokens <lane end>]* + prompt (+ answer while training);
+a lane is omitted for samples that do not show it, and a BOS token the tokenizer adds stays first. A `{lanes}`
+placeholder in the prompt puts the lanes there instead, e.g. inside an instruction-tuned model's user turn:
+    prompt: "<|turn>user\n{lanes}{question}<turn|>\n<|turn>model\n"        # Gemma 4 -it chat format Encoders are frozen by default; projectors, the lane marker
 embeddings and (optionally) LoRA adapters train. Only trainable tensors are checkpointed (safetensors + json).
 """
 
@@ -171,6 +173,16 @@ class EmbeddingLane(nn.Module):
 LANES = {"fm": FMLane, "vision": VisionLane, "embedding": EmbeddingLane}
 
 
+def text_decoder(llm: nn.Module) -> nn.Module:
+    """The causal LM's text decoder: `language_model` of multimodal checkpoints (Gemma 4 loads with its image and audio
+    towers), else `model` (OLMo, Llama, ...), else the LM itself (e.g. GPT-2)."""
+    base = getattr(llm, "model", None)
+    for cand in (getattr(base, "language_model", None), base):
+        if isinstance(cand, nn.Module) and hasattr(cand, "layers"):
+            return cand
+    return llm
+
+
 # ---------------------------------------------------------------- the model
 class VLM(nn.Module):
     def __init__(self, cfg: dict):
@@ -183,16 +195,38 @@ class VLM(nn.Module):
         self.tok = AutoTokenizer.from_pretrained(lc.get("tokenizer_id", lc["model_id"]), local_files_only=lfo)
         if self.tok.pad_token is None:
             self.tok.pad_token = self.tok.eos_token
-        self.llm = AutoModelForCausalLM.from_pretrained(lc["model_id"], dtype=dtype, local_files_only=lfo)
+        kw = {"attn_implementation": lc["attn_implementation"]} if lc.get("attn_implementation") else {}
+        self.llm = AutoModelForCausalLM.from_pretrained(lc["model_id"], dtype=dtype, local_files_only=lfo, **kw)
         self.llm.requires_grad_(False)
-        ew = self.llm.get_input_embeddings().weight
+        # plain attributes, not submodules: these alias parts of self.llm (no duplicate state_dict entries)
+        self.__dict__["decoder"] = text_decoder(self.llm)
+        emb = self.llm.get_input_embeddings()
+        ew = emb.weight
         d = ew.shape[1]
-        rms = float(ew.detach().float().pow(2).mean().sqrt())          # typical per-element scale of LM tokens
+        # typical per-element scale of the LM's input tokens; Gemma multiplies embeddings by sqrt(d) in the lookup
+        scale = float(torch.as_tensor(getattr(emb, "embed_scale", 1.0)).to(ew.dtype))
+        rms = float(ew.detach().float().pow(2).mean().sqrt()) * scale
+        # per-layer token embeddings (Gemma 4 E2B/E4B): looked up from token ids, so lane positions get the pad token's,
+        # as Gemma does for its own image tokens (without them the LM would try to invert inputs_embeds over the vocab)
+        self.__dict__["ple"] = self.decoder if getattr(self.decoder, "hidden_size_per_layer_input", 0) else None
+        pad = getattr(getattr(self.decoder, "config", None), "pad_token_id", None)
+        self.pad_id = int(pad if pad is not None else self.tok.pad_token_id if self.tok.pad_token_id is not None else 0)
         self.lanes = nn.ModuleDict({l["name"]: LANES[l["kind"]](l) for l in cfg["lanes"]})
         self.proj = nn.ModuleDict({l["name"]: build_projector(l, self.lanes[l["name"]].d_in, d, rms) for l in cfg["lanes"]})
         self.markers = nn.ParameterDict({l["name"]: nn.Parameter(torch.randn(2, d) * rms) for l in cfg["lanes"]})
-        self.n_lora = apply_lora(self.llm, **cfg["lora"]) if cfg.get("lora") else 0
-        self.prompt_tpl = cfg.get("prompt", "Question: {question}\nAnswer:")
+        # LoRA wraps the text decoder only (never the image/audio towers a multimodal checkpoint brings along)
+        self.n_lora = apply_lora(self.decoder, **cfg["lora"]) if cfg.get("lora") else 0
+        tpl = cfg.get("prompt", "Question: {question}\nAnswer:")
+        if "{lanes}" in tpl:                        # fixed text before the lanes (with BOS), then lanes, then the rest
+            pre, self.prompt_tpl = tpl.split("{lanes}", 1)
+            self.head_ids = self.tok(pre, add_special_tokens=True).input_ids
+        else:
+            self.prompt_tpl, self.head_ids = tpl, None
+        # stop on the tokenizer's EOS and on the model's own end tokens (instruction-tuned models end a turn with
+        # e.g. Gemma's <turn|>)
+        gen_eos = getattr(getattr(self.llm, "generation_config", None), "eos_token_id", None)
+        gen_eos = gen_eos if isinstance(gen_eos, list) else [gen_eos] if gen_eos is not None else []
+        self.stop_ids = list(dict.fromkeys([i for i in [self.tok.eos_token_id, *gen_eos] if i is not None]))
 
     # ------------------------------------------------------------ helpers
     @property
@@ -222,33 +256,52 @@ class VLM(nn.Module):
         return out
 
     def _sequences(self, batch: dict, with_answer: bool):
-        """Per-sample input embeddings (L_i, d) and labels (L_i,) (labels only when with_answer)."""
+        """Per-sample input embeddings (L_i, d), labels (L_i,) (only when with_answer) and token ids (L_i,) with the pad
+        id at lane positions (for per-layer token embeddings). A leading BOS stays first, ahead of the lanes."""
         emb = self.llm.get_input_embeddings()
         dt = emb.weight.dtype
         lanes = self.lane_tokens(batch)
-        seqs, labs = [], []
+        bos = self.tok.bos_token_id
+        seqs, labs, tids = [], [], []
         B = len(batch["prompt_ids"])
         for i in range(B):
-            parts = []
+            ids = list(batch["prompt_ids"][i]) + (list(batch["answer_ids"][i]) if with_answer else [])
+            if self.head_ids is not None:
+                head = list(self.head_ids)
+            else:
+                head = ids[:1] if bos is not None and ids[:1] == [bos] else []
+                ids = ids[len(head):]
+            parts, tid = [], list(head)
+            if head:
+                parts.append(emb(torch.tensor(head, device=self.device, dtype=torch.long)))
             for name, toks in lanes.items():
                 if batch["shown"][name][i]:
                     m = self.markers[name].to(dt)
                     parts += [m[:1], toks[i].to(dt), m[1:]]
-            pre_len = sum(p.shape[0] for p in parts)
-            ids = list(batch["prompt_ids"][i]) + (list(batch["answer_ids"][i]) if with_answer else [])
+                    tid += [self.pad_id] * (toks[i].shape[0] + 2)
             ids_t = torch.tensor(ids, device=self.device, dtype=torch.long)
             parts.append(emb(ids_t))
+            tid += ids
             seqs.append(torch.cat(parts, 0))
+            tids.append(tid)
             if with_answer:
-                lab = torch.full((len(seqs[-1]),), -100, dtype=torch.long, device=self.device)
+                lab = torch.full((len(tid),), -100, dtype=torch.long, device=self.device)
                 na = len(batch["answer_ids"][i])
-                lab[pre_len + len(batch["prompt_ids"][i]):] = ids_t[-na:]
+                if na:
+                    lab[-na:] = ids_t[-na:]                       # the answer is the last na tokens
                 labs.append(lab)
-        return seqs, labs
+        return seqs, labs, tids
+
+    def _lm_extra(self, ids: torch.Tensor) -> dict:
+        """Extra LM inputs for ids (B, L): per-layer token embeddings, for LMs that have them."""
+        if self.ple is None:
+            return {}
+        with torch.no_grad():
+            return {"per_layer_inputs": self.ple.get_per_layer_inputs(ids, None)}
 
     def _assemble(self, batch: dict, with_answer: bool):
-        """-> inputs_embeds (B, L, d), attention_mask (B, L), labels (B, L); right-padded (training / scoring)."""
-        seqs, labs = self._sequences(batch, with_answer)
+        """-> inputs_embeds (B, L, d), attention_mask (B, L), labels (B, L), token ids (B, L); right-padded."""
+        seqs, labs, tids = self._sequences(batch, with_answer)
         dt, B = seqs[0].dtype, len(seqs)
         L = max(s.shape[0] for s in seqs)
         m = int(self.cfg.get("pad_to_multiple", 64))     # regular GEMM shapes (an odd B*L hit an Intel-GPU page fault in LoRA training)
@@ -258,25 +311,27 @@ class VLM(nn.Module):
         x = torch.zeros(B, L, d, device=self.device, dtype=dt)
         att = torch.zeros(B, L, dtype=torch.long, device=self.device)
         lab = torch.full((B, L), -100, dtype=torch.long, device=self.device)
+        ids = torch.full((B, L), self.pad_id, dtype=torch.long, device=self.device)
         for i, s in enumerate(seqs):
             n = s.shape[0]
             x[i, :n], att[i, :n] = s, 1
+            ids[i, :n] = torch.tensor(tids[i], dtype=torch.long, device=self.device)
             if with_answer:
                 lab[i, :n] = labs[i]
-        return x, att, lab
+        return x, att, lab, ids
 
     def forward(self, batch: dict, mode: str = "loss"):
         """mode='loss': mean next-token loss on answer tokens; mode='logprobs': per-token log p(answer) and mask."""
         if mode == "logprobs":
             return self.token_logprobs(batch)
-        x, att, lab = self._assemble(batch, with_answer=True)
-        out = self.llm(inputs_embeds=x, attention_mask=att, labels=lab)
+        x, att, lab, ids = self._assemble(batch, with_answer=True)
+        out = self.llm(inputs_embeds=x, attention_mask=att, labels=lab, **self._lm_extra(ids))
         return out.loss
 
     def token_logprobs(self, batch: dict) -> tuple[torch.Tensor, torch.Tensor]:
         """Per-token log p(answer token) and mask (B, L) — used by GRPO."""
-        x, att, lab = self._assemble(batch, with_answer=True)
-        logits = self.llm(inputs_embeds=x, attention_mask=att).logits[:, :-1].float()
+        x, att, lab, ids = self._assemble(batch, with_answer=True)
+        logits = self.llm(inputs_embeds=x, attention_mask=att, **self._lm_extra(ids)).logits[:, :-1].float()
         tgt = lab[:, 1:]
         mask = tgt != -100
         lp = torch.log_softmax(logits, -1).gather(-1, tgt.clamp_min(0)[..., None])[..., 0]
@@ -286,7 +341,7 @@ class VLM(nn.Module):
     def generate(self, batch: dict, max_new_tokens: int = 64, **kw) -> list[str]:
         """Generation without any padding: samples are grouped by input length and each group runs unpadded.
         (Left padding + fully-masked rows can turn attention NaN on some backends; this sidesteps it entirely.)"""
-        seqs, _ = self._sequences(batch, with_answer=False)
+        seqs, _, tids = self._sequences(batch, with_answer=False)
         groups: dict[int, list[int]] = {}
         for i, s in enumerate(seqs):
             groups.setdefault(s.shape[0], []).append(i)
@@ -294,14 +349,16 @@ class VLM(nn.Module):
         for idx in groups.values():
             x = torch.stack([seqs[i] for i in idx])
             att = torch.ones(x.shape[:2], dtype=torch.long, device=x.device)
+            extra = self._lm_extra(torch.tensor([tids[i] for i in idx], dtype=torch.long, device=x.device))
             ids = self.llm.generate(inputs_embeds=x, attention_mask=att, max_new_tokens=max_new_tokens,
-                                    pad_token_id=self.tok.pad_token_id, eos_token_id=self.tok.eos_token_id, **kw)
+                                    pad_token_id=self.tok.pad_token_id, eos_token_id=self.stop_ids, **extra, **kw)
             for i, o in zip(idx, ids):
                 out[i] = self.tok.decode(o, skip_special_tokens=True).strip()
         return out
 
     def encode_text(self, questions: list[str], answers: list[str] | None = None):
-        p = [self.tok(self.prompt_tpl.format(question=q), add_special_tokens=True).input_ids for q in questions]
+        p = [self.tok(self.prompt_tpl.format(question=q), add_special_tokens=self.head_ids is None).input_ids
+             for q in questions]
         if answers is None:
             return p, None
         eos = [self.tok.eos_token_id] if self.tok.eos_token_id is not None else []

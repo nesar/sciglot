@@ -92,6 +92,16 @@ def test_tasks_yaml_roundtrip(tmp_path):
     assert set(ts.tasks) == {"amp", "kind", "size", "heavy"}
 
 
+def test_task_variant_regex():
+    """A variant's own regex accepts looser answers than its template (held-out yes/no questions)."""
+    ts = TaskSet({"object": "source", "tasks": [{"name": "big", "questions": ["Is it big? Answer yes or no."], "answer": [
+        {"when": "math.fabs(amp - 1) > 0.5", "text": "Yes.", "regex": r"(?i)^\W*yes\b"},
+        {"text": "No.", "regex": r"(?i)^\W*no\b"}]}]})
+    assert ts.answer("big", {"amp": 2.0}) == "Yes." and ts.truth_variant("big", {"amp": 1.2}) == 1
+    assert ts.parse("big", "yes, it is")["_variant"] == 0 and ts.parse("big", " No.")["_variant"] == 1
+    assert ts.parse("big", "It is big") is None
+
+
 def test_predict_passes_shown_features_through(toy_store):
     s = toy_store
     m = FoundationModel(s.schema, FMConfig(d_model=32, n_layers=1, n_heads=4))

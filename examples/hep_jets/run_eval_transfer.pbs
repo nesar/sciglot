@@ -1,0 +1,24 @@
+#!/bin/bash -l
+#PBS -N jets_transfer
+#PBS -l select=1
+#PBS -l walltime=00:45:00
+#PBS -l filesystems=home:flare
+#PBS -k doe
+#PBS -j oe
+# Held-out questions (tasks_transfer.yaml) for several checkpoints at once, one GPU tile each:
+#   qsub -A <project> -q <queue> -v RUNS="vlm_sft_gpu:allenai/OLMo-1B-0724-hf vlm_sft_x:google/gemma-4-E2B",SCIGLOT_ENV=<env.sh> run_eval_transfer.pbs
+# RUNS: space-separated <run dir under runs/>:<LM model id>; at most 12.
+set -eo pipefail
+ulimit -c 0
+cd "${PBS_O_WORKDIR:-$(dirname "$0")}"
+[ -n "${SCIGLOT_ENV:-}" ] && source "$SCIGLOT_ENV"
+export HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1 PYTHONWARNINGS=ignore ZE_FLAT_DEVICE_HIERARCHY=FLAT TMPDIR=/tmp
+mkdir -p runs/logs
+i=0
+for spec in ${RUNS:?set RUNS}; do
+  run=${spec%%:*}; lm=${spec#*:}
+  ZE_AFFINITY_MASK=$i python eval_transfer.py "runs/$run" "$lm" "${N_ROWS:-200}" > "runs/logs/transfer_$run.log" 2>&1 &
+  i=$((i + 1))
+done
+wait
+grep -h '^vlm_' runs/logs/transfer_*.log || true

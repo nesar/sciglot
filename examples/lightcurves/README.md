@@ -11,7 +11,7 @@ eclipsing binary and flare/transient. The curves have observing gaps (NaN) and m
 | `ingest.yaml` | generic `files` adapter with a `random` split (16.0k / 2.0k / 2.0k) |
 | `pretrain.yaml` | d_model 128, 4 layers, 1500 steps. Evaluates under `lightcurve_only` and `lc_color` |
 | `tasks.yaml` | class (labels), period (`{period:.2f}`, rel reward), amplitude, `amp_level` (`derive: bins`), `variability` (3 conditional variants: constant / periodic with a period / aperiodic), brightness, snr (from the aux modality) |
-| `vlm.yaml` | `fm` lane → MLP projector (45 tokens) → Qwen3-0.6B. Regimes: lc only, lc + colour, lc + mean mag, describe |
+| `vlm.yaml` | `fm` lane → MLP projector (45 tokens) → OLMo-1B (`allenai/OLMo-1B-0724-hf`). Regimes: lc only, lc + colour, lc + mean mag, describe |
 | `baseline.py` | majority class; GBDT on 12 light-curve summary features plus periodogram peak; least-squares periodogram period |
 | `build_notebook.py` → `lightcurves_walkthrough.ipynb` | light curves per class (raw + folded), FM class / period / amplitude, gap inpainting in both bands, embeddings, VLM answers next to each light curve |
 
@@ -56,15 +56,14 @@ What the numbers say:
 * Adding the colour curve (`lc_color` preset) did not change class accuracy (0.949). The class is already
   visible in the r-band shape for these toy classes.
 
-VLM smoke test (Qwen3-0.6B fp32, CPU):
-* align: 200 steps at batch 4, loss 3.74 → 0.36, 190 s (0.95 s/step).
-* `eval-vlm` on 5 test rows × 6 tasks, 17 s. Parse rate 1.0 for amp_level, variability, snr and period;
-  0.8 for amplitude; 0.2 for var_class. For var_class the LM invents class names such as "pulsating eclipsing
-  binary" or "regular variable", which the label parser correctly rejects. amp_level accuracy 0.6, variability
-  variant accuracy 0.8.
-* `grpo`: 3 steps, group 2 × 2 prompts, 29 s. Rewards 0.58 / 0.21 / 0.37, KL ≈ 1e-5. This shows the RL path runs.
+VLM smoke test (OLMo-1B fp32, CPU of an Aurora compute node, 16 threads):
+* align: 200 steps at batch 4, loss 3.85 → 0.39, 277 s for the whole command (1.3 s/step).
+* `eval-vlm` on 5 test rows × 6 tasks, 17 s. Parse rate 1.0 for every task, including var_class.
+  var_class accuracy 0.0, amp_level accuracy 0.2, variability variant accuracy 1.0: align trains only the projector,
+  so the answers are well formed but mostly guesses.
+* `grpo`: 3 steps, group 2 × 2 prompts, 28 s. Rewards 0.48 / 0.20 / 0.80, KL ≤ 3e-4. This shows the RL path runs.
 
-## VLM on one GPU node (Aurora: 12 tiles, about 4 min per stage)
+## VLM on one GPU node (Aurora: 12 tiles, about 4–5 min per stage)
 The CPU settings in `vlm.yaml` are a smoke test. For answers worth reading, run align and then SFT on a GPU node
 (this is what `lightcurves_walkthrough.ipynb` uses when present):
 ```bash
@@ -74,18 +73,18 @@ CMD="cd $PWD && sciglot train-vlm --config vlm.yaml out=runs/vlm_align_gpu train
 qsub -A <project> -q <queue> -v CMD="$CMD",SCIGLOT_ENV=<env.sh> ../../jobs/aurora.pbs
 ```
 
-Results (Aurora, 1 node, Qwen3-0.6B bf16; `lc_only` regime; 200 test sources; numbers parsed from the answers):
+Results (Aurora, 1 node, OLMo-1B bf16; `lc_only` regime; 200 test sources; numbers parsed from the answers):
 
 | metric | align | SFT (+ LoRA r=8) | FM head (1500 steps), for reference |
 |---|---|---|---|
-| class accuracy | 0.950 | **0.965** | 0.949 |
-| period MAE [d] / median rel. error | 2.66 / 0.154 | **1.78 / 0.099** | 2.26 / 0.158 |
-| amplitude MAE [mag] | 0.100 | 0.070 | 0.068 |
-| amplitude level accuracy | 0.905 | 0.930 | |
-| variability variant accuracy | 0.950 | 0.960 | |
-| SNR rel. error (aux fact, never shown to the FM) | 0.32 | 0.18 | |
+| class accuracy | **0.955** | 0.945 | 0.949 |
+| period MAE [d] / median rel. error | 1.99 / 0.123 | **1.80 / 0.096** | 2.26 / 0.158 |
+| amplitude MAE [mag] | 0.084 | **0.067** | 0.068 |
+| amplitude level accuracy | 0.935 | 0.930 | |
+| variability variant accuracy | 0.960 | 0.965 | |
+| SNR rel. error (aux fact, never shown to the FM) | 0.23 | 0.21 | |
 
-Parse rate is 1.0 for every task, including `var_class`; the CPU smoke run reached 0.2.
+Parse rate is 1.0 for every task after SFT; after align it is 0.995 for amplitude and SNR (one answer in 200 each).
 
 ## Caveats
 * (Fixed in core) the `random` split used to draw the same stream as a generator seeded with the same integer,

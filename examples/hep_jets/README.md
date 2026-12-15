@@ -11,7 +11,7 @@ W → qq (2-prong) and top → bW → bqq (3-prong). Each jet is stored as up to
 | `ingest.yaml` | generic `files` adapter with a `group` split on `event_id`. The two jets of an event never straddle splits (verified: 0 events) |
 | `pretrain.yaml` | d_model 128, 4 layers, 1500 steps, batch 128. Evaluates under `constituents_only` and `with_kinematics` |
 | `tasks.yaml` | `jet_class` (labels), `mass` (`{mass:.1f}`, rel reward), `prongs` (`derive: bins` from the truth class), `boost` (conditional variants on pT), `pileup` (labels), `substructure` (two numbers) |
-| `vlm.yaml` | one `fm` lane → `resampler` (72 FM tokens → 16 LM tokens) → Qwen3-0.6B. Regimes use the presets |
+| `vlm.yaml` | one `fm` lane → `resampler` (72 FM tokens → 16 LM tokens) → OLMo-1B (`allenai/OLMo-1B-0724-hf`). Regimes use the presets |
 | `baseline.py` | majority class plus sklearn HistGradientBoosting on the six jet scalars |
 | `run_all.sh`, `run_vlm.sh` | CPU end-to-end |
 | `build_notebook.py` → `hep_jets_walkthrough.ipynb` | jet images, FM tagging / mass / masked-particle reconstruction, embeddings, VLM answers next to each jet |
@@ -31,7 +31,7 @@ W → qq (2-prong) and top → bW → bqq (3-prong). Each jet is stored as up to
 
 ## Commands
 ```bash
-# activate an environment with torch + sciglot; set HF_HOME if Qwen/Qwen3-0.6B is cached elsewhere
+# activate an environment with torch + sciglot; set HF_HOME if allenai/OLMo-1B-0724-hf is cached elsewhere
 cd examples/hep_jets
 export SCIGLOT_DEVICE=cpu OMP_NUM_THREADS=16
 python make_jets.py --n 30000 --out data
@@ -63,14 +63,14 @@ all of them from the raw constituents, and the truth label (`role: target`) is n
 `pt/rel` = 0.207: pt is an input under that preset, and the reported value is an artefact explained under
 caveats below.
 
-VLM smoke test (Qwen3-0.6B, fp32, CPU; quality was not the goal):
-* align: 200 steps at batch 4. LM loss fell from 4.30 to 0.42 in 141 s (0.7 s/step); the whole command,
-  including model load and eval, took 162 s.
-* `eval-vlm` on 5 test jets × 6 tasks, 25 s. Parse rate 1.0 on every task. jet_class accuracy 0.40,
-  pileup 0.60, boost variant accuracy 1.0, mass MAE 56 GeV. Align trains only the projector, so the answers
+VLM smoke test (OLMo-1B, fp32, CPU of an Aurora compute node, 16 threads; quality was not the goal):
+* align: 200 steps at batch 4. LM loss fell from 3.79 to 0.53 (0.75 s/step); the whole command, including model
+  load and eval, took 239 s.
+* `eval-vlm` on 5 test jets × 6 tasks, 17 s. Parse rate 1.0 on every task. jet_class accuracy 0.40,
+  pileup 0.60, boost variant accuracy 1.0, mass MAE 38 GeV. Align trains only the projector, so the answers
   are template-perfect but mostly guesses.
-* `grpo`: 3 steps, group 2 × 2 prompts, LoRA r=8 (5.05M trainable), 29 s. Reward went 0.35 → 0.35 → 0.40,
-  format 0.75 → 1.0, KL ≈ 1e-3.
+* `grpo`: 3 steps, group 2 × 2 prompts, LoRA r=8 (6.03M trainable), 23 s. Reward went 0.70 → 0.20 → 0.20,
+  format 1.0 at every step, KL ≤ 0.01.
 
 Wall times on a quiet node: generate 30k jets about 25–60 s, ingest 5 s, pretrain 164 s of training plus
 startup. Each Python start-up was 2 s on a quiet filesystem and up to 2–3 min when Lustre was congested.
@@ -85,19 +85,20 @@ CMD="cd $PWD && sciglot train-vlm --config vlm.yaml out=runs/vlm_align_gpu train
 qsub -A <project> -q <queue> -v CMD="$CMD",SCIGLOT_ENV=<env.sh> ../../jobs/aurora.pbs
 ```
 
-Results (Aurora, 1 node, Qwen3-0.6B bf16, 192 prompts per step; `constituents` regime; 200 test jets; numbers
+Results (Aurora, 1 node, OLMo-1B bf16, 192 prompts per step; `constituents` regime; 200 test jets; numbers
 parsed from the generated answers):
 
 | metric | align (projector only) | SFT (+ LoRA r=8) | FM head, for reference |
 |---|---|---|---|
 | jet class accuracy | 0.995 | 0.990 | 0.982 |
-| jet mass MAE [GeV] | 6.1 | **3.8** | 4.2 |
-| prongs accuracy | 0.990 | 0.990 | |
-| boost variant accuracy / pT rel. error | 0.93 / 0.072 | 0.965 / 0.021 | |
-| pileup accuracy (4 levels) | 0.615 | 0.670 | 0.670 |
-| tau21 / tau32 MAE | 0.098 / 0.103 | 0.080 / 0.096 | 0.078 / – |
+| jet mass MAE [GeV] | 3.8 | **3.1** | 4.2 |
+| prongs accuracy | 0.985 | 0.990 | |
+| boost variant accuracy / pT rel. error | 0.970 / 0.025 | 0.985 / 0.013 | |
+| pileup accuracy (4 levels) | 0.645 | 0.660 | 0.670 |
+| tau21 / tau32 MAE | 0.074 / 0.095 | 0.072 / 0.096 | 0.078 / – |
 
-Parse rate is 1.0 for every task. Each stage takes about 3 min of training plus 2 min of evaluation.
+Parse rate is 1.0 for every task. Each stage takes about 2–2.5 min of training plus about 1.5 min of model loading
+and evaluation.
 
 ## Caveats
 * (Fixed in core after these runs) `FoundationModel.predict` now passes shown features through unchanged, so

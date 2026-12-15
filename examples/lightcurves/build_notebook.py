@@ -18,7 +18,7 @@ as a second sequence. Everything comes from the YAML files in this folder and th
 
 1. **Data**: what the classes look like, folded at the true period.
 2. **Foundation model**: class, period and amplitude from the r-band curve alone; gap inpainting.
-3. **Language model**: a frozen light-curve FM → MLP projector → Qwen3-0.6B, asked about held-out sources.
+3. **Language model**: a frozen light-curve FM → MLP projector → OLMo-1B (AllenAI), asked about held-out sources.
 
 Run `./run_all.sh` first (CPU, minutes). Generation cells are faster on a GPU but also run on a CPU."""),
 code("""import json, os
@@ -125,7 +125,7 @@ sc = ax[1].scatter(*Z.T, s=3, c=props[:, PN.index('log_snr')], cmap='viridis'); 
 ax[1].set_title('same, by variability SNR'); plt.tight_layout(); plt.show()"""),
 md("""## 3. Language model
 
-The FM's 45 tokens pass through an MLP projector into Qwen3-0.6B. We load the best stage available and ask about
+The FM's 45 tokens pass through an MLP projector into OLMo-1B (allenai/OLMo-1B-0724-hf). We load the best stage available and ask about
 held-out sources in the `lc_only` regime (the LM sees the r-band curve through the FM)."""),
 code("""from sciglot.vlm import train as T
 from sciglot.vlm.evaluate import eval_items, evaluate_vlm, generate_answers

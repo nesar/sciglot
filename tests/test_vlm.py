@@ -81,3 +81,48 @@ def test_embedding_lane(tiny_lm, tmp_path):
     out = model.generate({"lanes": {"ext": torch.as_tensor(tok[2:3])}, "shown": {"ext": [True]}, "prompt_ids": p},
                          max_new_tokens=4)
     assert isinstance(out[0], str)
+
+
+def test_gemma4_backbone(toy_store, tiny_gemma4, tmp_path):
+    """Gemma 4: BOS stays first, lane positions get the pad token's per-layer embedding, the projector starts at the
+    scale of Gemma's (sqrt(d)-scaled) input embeddings, LoRA stays in the text decoder; train, reload and generate."""
+    cfg = _cfg(toy_store, tiny_gemma4, tmp_path)
+    cfg["lora"] = {"r": 4, "alpha": 8, "dropout": 0.0}
+    cfg["train"] = {**cfg["train"], "stage": "sft"}                    # LoRA is applied from the SFT stage on
+    model, data, _, _ = T.build(cfg, need_lora=True)
+    assert model.ple is not None and model.pad_id == model.tok.pad_token_id
+    emb = model.llm.get_input_embeddings()
+    tok_rms = float(emb(torch.arange(3, emb.num_embeddings)).float().pow(2).mean().sqrt())
+    assert abs(float(model.proj["obs"].out_norm.gain) / tok_rms - 1) < 0.2
+    assert model.n_lora > 0 and all("language_model" in n for n, _ in model.llm.named_modules() if n.endswith(".lora_a"))
+    b = data.build([(0, 0, "amp"), (1, 1, "describe")], model.encode_text, model.device)
+    x, att, lab, ids = model._assemble(b, with_answer=True)
+    bos = model.tok.bos_token_id
+    assert (ids[:, 0] == bos).all() and b["prompt_ids"][0][0] == bos
+    n_obs = model.lane_tokens(b)["obs"].shape[1] + 2
+    assert (ids[0, 1:1 + n_obs] == model.pad_id).all()                 # lane + markers right after BOS
+    na = len(b["answer_ids"][0])
+    n = int(att[0].sum())
+    assert (lab[0, n - na:n] == ids[0, n - na:n]).all() and (lab[0, :n - na] == -100).all()
+    assert torch.isfinite(model(b))
+    T.run(cfg)
+    m = VLM.load(tmp_path / "run" / "final")
+    out = m.generate(b, max_new_tokens=4)
+    assert len(out) == 2 and all(isinstance(o, str) for o in out)
+
+
+def test_prompt_lanes_placeholder(toy_store, tiny_lm, tmp_path):
+    """`{lanes}` in the prompt: fixed text first, then the lanes, then the question (chat-format prompts)."""
+    cfg = _cfg(toy_store, tiny_lm, tmp_path)
+    cfg["prompt"] = "It is {lanes}Question: {question} Answer:"
+    model, data, _, _ = T.build(cfg)
+    head = model.tok("It is ").input_ids
+    assert model.head_ids == head
+    b = data.build([(0, 0, "amp"), (1, 1, "describe")], model.encode_text, model.device)
+    x, att, lab, ids = model._assemble(b, with_answer=True)
+    k = len(head)
+    assert (ids[:, :k] == torch.tensor(head)).all()
+    n_lane = sum(model.lane_tokens(b)[n].shape[1] + 2 for n in model.lanes)
+    assert (ids[0, k:k + n_lane] == model.pad_id).all()
+    assert ids[0, k + n_lane] == b["prompt_ids"][0][0]                 # the question follows the lanes
+    assert torch.isfinite(model(b)) and len(model.generate(b, max_new_tokens=3)) == 2
