@@ -74,6 +74,10 @@ site paths (the examples write under `${SCIGLOT_WORK:-runs}`; quote such values 
 | `examples/lightcurves/` | astronomical time series (synthetic) | multiple `sequence` modalities with gaps, class + period tasks, `derive: bins` |
 | `examples/colliderml_calo/` | ColliderML calorimeter events (CERN Release 1, ttbar and ggF) | an external foundation model (the ssl_hep_np Transformer, pretrained with Point-MAE on Aurora) as the encoder: its tokens go in through an `embedding` lane; align → SFT → GRPO; deployment on raw hits |
 
+### Language models
+OLMo-1B is the default LM; Gemma 4 (E2B to 31B, base and `-it`) works too, with transformers ≥ 5. How they compare
+on the examples, on held-out questions and in a text-only probe: [docs/LM_BACKBONES.md](docs/LM_BACKBONES.md).
+
 ### Notebooks
 Each example has a walkthrough notebook with figures, committed with its outputs so it can be read on GitHub
 without running anything. Rebuild with `python examples/<name>/build_notebook.py`, then execute it with Jupyter

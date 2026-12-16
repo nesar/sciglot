@@ -8,6 +8,7 @@
 # Held-out questions (tasks_transfer.yaml) for several checkpoints at once, one GPU tile each:
 #   qsub -A <project> -q <queue> -v RUNS="vlm_sft_gpu:allenai/OLMo-1B-0724-hf vlm_sft_x:google/gemma-4-E2B",SCIGLOT_ENV=<env.sh> run_eval_transfer.pbs
 # RUNS: space-separated <run dir under runs/>:<LM model id>; at most 12.
+# EVAL_ARGS: extra eval_transfer.py options, e.g. "--tasks tasks_transfer_reason.yaml --max-new-tokens 768 --tag reason".
 set -eo pipefail
 ulimit -c 0
 cd "${PBS_O_WORKDIR:-$(dirname "$0")}"
@@ -17,7 +18,7 @@ mkdir -p runs/logs
 i=0
 for spec in ${RUNS:?set RUNS}; do
   run=${spec%%:*}; lm=${spec#*:}
-  ZE_AFFINITY_MASK=$i python eval_transfer.py "runs/$run" "$lm" "${N_ROWS:-200}" > "runs/logs/transfer_$run.log" 2>&1 &
+  ZE_AFFINITY_MASK=$i python eval_transfer.py "runs/$run" "$lm" "${N_ROWS:-200}" ${EVAL_ARGS:-} > "runs/logs/transfer_$run${EVAL_ARGS:+_x}.log" 2>&1 &
   i=$((i + 1))
 done
 wait

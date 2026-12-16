@@ -8,6 +8,7 @@
 # Text-only ceiling (probe_lm_text.py) for several language models at once, one GPU tile each (bf16 weights must fit
 # one 64 GB tile, i.e. up to about 12B parameters):
 #   qsub -A <project> -q <queue> -v MODELS="allenai/OLMo-1B-0724-hf google/gemma-4-E2B-it",SCIGLOT_ENV=<env.sh> run_probe_text.pbs
+# PROBE_ARGS="--reason" lets the models think before answering (use with instruction-tuned models, e.g. N=100).
 set -eo pipefail
 ulimit -c 0
 cd "${PBS_O_WORKDIR:-$(dirname "$0")}"
@@ -16,7 +17,7 @@ export HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1 PYTHONWARNINGS=ignore ZE_FLAT_DEVICE_
 mkdir -p runs/logs
 i=0
 for m in ${MODELS:?set MODELS}; do
-  ZE_AFFINITY_MASK=$i python probe_lm_text.py "$m" --n "${N:-300}" > "runs/logs/probe_${m//\//__}.log" 2>&1 &
+  ZE_AFFINITY_MASK=$i python probe_lm_text.py "$m" --n "${N:-300}" ${PROBE_ARGS:-} > "runs/logs/probe_${m//\//__}${PROBE_ARGS:+_r}.log" 2>&1 &
   i=$((i + 1))
 done
 wait
