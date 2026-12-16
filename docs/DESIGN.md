@@ -42,7 +42,22 @@ LM backbones tested: OLMo-1B (`allenai/OLMo-1B-0724-hf`, transformers ≥ 4.45) 
   so sciglot passes `per_layer_inputs` with the pad token at lane positions, as Gemma does for its own image tokens.
 
 A BOS token the tokenizer adds is kept at position 0, ahead of the lanes (Gemma's tokenizer adds `<bos>`; OLMo's adds
-none, so nothing changes for it).
+none, so nothing changes for it). Gemma 4 12B loads as `Gemma4UnifiedForConditionalGeneration` (no vision or audio
+tower, no per-layer embeddings); its bidirectional attention applies only to its own image tokens, so lane tokens
+see a causal mask like text.
+
+Training recipe. The default is two stages: `align` (projector and markers only, lr ~1e-3), then `sft` (+ LoRA).
+That fails on Gemma 4 12B-it: projector-only alignment cannot steer the large instruction-tuned model to the answer
+format, and the projector collapses to a constant prompt (lane tokens vary 0.8% from record to record, against 64%
+for a fresh projector and 15% after E2B-it alignment). SFT on top then answers the most common class and value for
+every record. `stage: sft` without `init_from` trains a fresh projector and LoRA together from step 1 (`proj_lr`
+sets a separate projector learning rate). LoRA then takes on the answer format, and the projector stays
+informative. When bringing up a new LM, check that answers vary from record to record after the first stage.
+`grad_ckpt: true` recomputes LM activations in backward (needed for 12B LoRA SFT on one 64 GB tile).
+
+Fixed question/answer records (`qa_files`) join the generated tasks as an extra task per file: one JSON line per
+record, `{"row", "question", "answer"}`, used for teacher-written answers (e.g. step-by-step reasoning). Only rows in
+the split are used, and a regime whose tasks have no rows in the split is dropped (val/test).
 
 ## GRPO
 G samples per prompt, group-normalised advantages, per-token KL to the reference policy (k3 estimator), one on-policy

@@ -1,9 +1,13 @@
 # tasks_transfer.yaml with room to think: each question asks for step-by-step reasoning and a final "Answer: ...",
 # and only that last answer is scored. For instruction-tuned LMs; evaluate with a long generation budget:
 #   python eval_transfer.py runs/<run> <llm id> 60 --tasks tasks_transfer_reason.yaml --max-new-tokens 768 --tag reason
+# make_rationales.py writes teacher answers for TRAIN_FAMILIES (heavier_than_w, near_z, pt_above_half_tev, mass_tev,
+# multi_prong) to train on; the other questions stay held out.
 object: jet
 derive:
   mass_tev: {expr: "mass / 1000"}
+  mass_mev: {expr: "mass * 1000"}
+  pt_tev: {expr: "pt / 1000"}
 tasks:
   - name: heavier_than_w                                  # knowledge: m_W = 80.4 GeV
     questions: ["Is this {object} heavier than a W boson? Think step by step, then end with 'Answer: yes' or 'Answer: no'."]
@@ -41,3 +45,28 @@ tasks:
     answer:
       - {text: "Answer: {mass:.1f}", regex: "(?is)answer\\W*\\s*(?P<mass>[-+]?(?:\\d+\\.?\\d*|\\.\\d+))(?!.*answer\\W*\\s*\\w)"}
     metrics: {mass: [mae, rel]}
+  - name: multi_prong                                     # perception, as yes / no
+    questions: ["Does this {object} have more than one hard prong? Think step by step, then end with 'Answer: yes' or 'Answer: no'."]
+    answer:
+      - {when: "jet_class >= 1", text: "Yes.", regex: "(?is)answer\\W*\\s*yes\\b(?!.*answer\\W*\\s*\\w)"}
+      - {text: "No.", regex: "(?is)answer\\W*\\s*no\\b(?!.*answer\\W*\\s*\\w)"}
+  - name: w_decay                                         # knowledge: W jets have two prongs and m near 80 GeV
+    questions: ["Could this {object} come from a W boson decay? Think step by step, then end with 'Answer: yes' or 'Answer: no'."]
+    answer:
+      - {when: "jet_class == 1", text: "Yes.", regex: "(?is)answer\\W*\\s*yes\\b(?!.*answer\\W*\\s*\\w)"}
+      - {text: "No.", regex: "(?is)answer\\W*\\s*no\\b(?!.*answer\\W*\\s*\\w)"}
+  - name: heavier_than_higgs                              # knowledge: m_H = 125.1 GeV
+    questions: ["Is this {object} heavier than a Higgs boson? Think step by step, then end with 'Answer: yes' or 'Answer: no'."]
+    answer:
+      - {when: "mass > 125.1", text: "Yes.", regex: "(?is)answer\\W*\\s*yes\\b(?!.*answer\\W*\\s*\\w)"}
+      - {text: "No.", regex: "(?is)answer\\W*\\s*no\\b(?!.*answer\\W*\\s*\\w)"}
+  - name: mass_mev                                        # unit conversion to a unit never trained on
+    questions: ["What is the mass of this {object} in MeV? Think step by step, then end with 'Answer: <number>' (digits only, no thousands separators)."]
+    answer:
+      - {text: "Answer: {mass_mev:.0f}", regex: "(?is)answer\\W*\\s*(?P<mass_mev>[-+]?(?:\\d+\\.?\\d*|\\.\\d+))(?!.*answer\\W*\\s*\\w)"}
+    metrics: {mass_mev: [mae, rel]}
+  - name: pt_tev                                          # unit conversion of another quantity
+    questions: ["What is the transverse momentum of this {object} in TeV? Think step by step, then end with 'Answer: <number>'."]
+    answer:
+      - {text: "Answer: {pt_tev:.3f}", regex: "(?is)answer\\W*\\s*(?P<pt_tev>[-+]?(?:\\d+\\.?\\d*|\\.\\d+))(?!.*answer\\W*\\s*\\w)"}
+    metrics: {pt_tev: [mae, rel]}

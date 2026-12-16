@@ -100,6 +100,25 @@ parsed from the generated answers):
 Parse rate is 1.0 for every task. Each stage takes about 2–2.5 min of training plus about 1.5 min of model loading
 and evaluation.
 
+## Larger LMs and reasoning (Gemma 4 12B-it)
+Results and the comparison with OLMo-1B and Gemma 4 E2B/E4B are in [docs/LM_BACKBONES.md](../../docs/LM_BACKBONES.md).
+The steps, on one node each (transformers ≥ 5):
+```bash
+# 1. bridge: projector + LoRA in one stage (projector-only align collapses on 12B-it), 2,000 steps, ~70 min
+CMD="cd $PWD && sciglot train-vlm --config vlm_gemma4_12b_it.yaml"
+qsub -A <project> -q <queue> -l walltime=02:00:00 -v CMD="$CMD",SCIGLOT_ENV=<env.sh> ../../jobs/aurora.pbs
+# 2. teacher answers: 12B-it gets the true jet facts in words and answers 5 question families step by step (~10 min)
+qsub -A <project> -q <queue> -v TEACHER=google/gemma-4-12B-it,SCIGLOT_ENV=<env.sh> run_rationales.pbs
+# 3. reasoning SFT: template tasks + teacher answers (qa_files), jet tokens instead of facts, 1,000 steps, ~55 min
+CMD="cd $PWD && sciglot train-vlm --config vlm_gemma4_12b_it_reason.yaml"
+qsub -A <project> -q <queue> -l walltime=01:30:00 -v CMD="$CMD",SCIGLOT_ENV=<env.sh> ../../jobs/aurora.pbs
+# 4. trained and held-out question families, answered step by step
+qsub -A <project> -q <queue> -v RUNS="vlm_joint_gemma4_12b_it:google/gemma-4-12B-it vlm_joint_gemma4_12b_it_reason:google/gemma-4-12B-it",\
+EVAL_ARGS="--tasks tasks_transfer_reason.yaml --max-new-tokens 768 --tag reason",SCIGLOT_ENV=<env.sh> run_eval_transfer.pbs
+```
+`probe_lm_text.py` (`run_probe_text.pbs`) scores an LM given the facts in words, without any bridge: the ceiling for
+a bridged model on each question.
+
 ## Caveats
 * (Fixed in core after these runs) `FoundationModel.predict` now passes shown features through unchanged, so
   shown-feature scores (e.g. `pt/rel` under `with_kinematics`, 0.207 above) are no longer artefacts — they become

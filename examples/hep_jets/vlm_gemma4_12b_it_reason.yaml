@@ -1,0 +1,24 @@
+# Reasoning SFT on Gemma 4 12B-it (from vlm_gemma4_12b_it.yaml's run): the template tasks of tasks.yaml plus teacher answers (make_rationales.py: the
+# same 12B-it, given the true jet facts in words, answering step by step; correct answers only). The bridged model
+# learns to state what it reads from the jet tokens and to reason from it in its own words. Five question families
+# are trained (make_rationales.TRAIN_FAMILIES); evaluate held-out ones with
+#   python eval_transfer.py runs/vlm_joint_gemma4_12b_it_reason google/gemma-4-12B-it 60 \
+#       --tasks tasks_transfer_reason.yaml --max-new-tokens 768 --tag reason
+store: runs/store
+tasks: tasks.yaml
+out: runs/vlm_joint_gemma4_12b_it_reason
+llm: {model_id: google/gemma-4-12B-it, dtype: bfloat16}
+prompt: "<|turn>user\n{lanes}{question}<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+lanes:
+  - {name: jet, kind: fm, fm_ckpt: runs/fm/ckpt_best.pt, projector: resampler, n_queries: 16, n_layers: 2, n_heads: 4}
+lora: {r: 8, alpha: 16, dropout: 0.0}
+qa_files:
+  reason: {path: runs/rationales/train.jsonl}
+regimes:
+  - {name: constituents, show: constituents_only, tasks: all, weight: 0.4}
+  - {name: kinematics,   show: with_kinematics,   tasks: all, exclude: [boost], weight: 0.2}
+  - {name: full,         show: all,               tasks: [describe], weight: 0.1}
+  - {name: reason,       show: constituents_only, tasks: [reason], weight: 0.3}
+train: {stage: sft, steps: 1000, batch: 16, lr: 2.0e-4, warmup: 50, save_every: 500, log_every: 20, seed: 0,
+        init_from: runs/vlm_joint_gemma4_12b_it/final, grad_ckpt: true}
+eval: {regime: constituents, n_rows: 200, max_new_tokens: 40}

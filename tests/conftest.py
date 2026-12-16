@@ -121,3 +121,24 @@ def tiny_gemma4(tmp_path_factory):
                           audio_token_id=6)
     tr.Gemma4ForConditionalGeneration(cfg).save_pretrained(root)
     return str(root)
+
+
+@pytest.fixture(scope="session")
+def tiny_gemma4_unified(tmp_path_factory):
+    """A 2-layer Gemma 4 'unified' model (the class of google/gemma-4-12B: no per-layer embeddings, no vision or audio
+    tower, keys reused as values in full-attention layers). Needs transformers >= 5 with gemma4_unified."""
+    tr = pytest.importorskip("transformers")
+    if not hasattr(tr, "Gemma4UnifiedForConditionalGeneration"):
+        pytest.skip("transformers without Gemma 4 unified")
+    root = tmp_path_factory.mktemp("gemma4_unified")
+    tok = _word_tokenizer(["[PAD]", "<eos>", "<bos>", "[UNK]", "<image>", "<video>", "<audio>"], bos="<bos>")
+    tok.save_pretrained(root)
+    text = dict(vocab_size=len(tok), hidden_size=64, intermediate_size=128, num_hidden_layers=2, num_attention_heads=4,
+                num_key_value_heads=1, head_dim=16, global_head_dim=16, hidden_size_per_layer_input=0,
+                num_kv_shared_layers=0, sliding_window=16, attention_k_eq_v=True, num_global_key_value_heads=1,
+                layer_types=["sliding_attention", "full_attention"],
+                pad_token_id=tok.pad_token_id, bos_token_id=tok.bos_token_id, eos_token_id=tok.eos_token_id)
+    cfg = tr.Gemma4UnifiedConfig(text_config=text, vision_config=None, audio_config=None, image_token_id=4,
+                                 video_token_id=5, audio_token_id=6)
+    tr.Gemma4UnifiedForConditionalGeneration(cfg).save_pretrained(root)
+    return str(root)

@@ -7,8 +7,11 @@ Config:
     llm:   {model_id: ..., dtype: bfloat16}
     lanes: [...]                 (sciglot.vlm.model)
     lora:  {r: 16, alpha: 32}    (sft / grpo only)
-    regimes: [...]               (sciglot.vlm.data)
-    train: {stage: align, steps: 3000, batch: 16, lr: 1.0e-3, warmup: 100, init_from: null, save_every: 1000, seed: 0}
+    regimes: [...]               qa_files: {name: {path: ...}}   (sciglot.vlm.data)
+    train: {stage: align, steps: 3000, batch: 16, lr: 1.0e-3, warmup: 100, init_from: null, save_every: 1000, seed: 0,
+            grad_ckpt: false, proj_lr: null}
+           (grad_ckpt: recompute LM activations in backward, for large LMs / long answers; proj_lr: own learning rate
+            for projectors + markers, default lr; stage sft without init_from trains a fresh projector and LoRA together)
     eval:  {regime: obs, n_rows: 300, max_new_tokens: 64}
 """
 
@@ -46,7 +49,8 @@ def build(cfg: dict, split: str = "train", seed: int = 0, need_lora: bool = Fals
     else:
         model = VLM(mcfg)
     fm_mods = {n: l.modalities for n, l in model.lanes.items() if hasattr(l, "modalities")}
-    data = QAData(store, ts, cfg["regimes"], cfg["lanes"], fm_mods, split, cfg.get("describe_questions"), seed)
+    data = QAData(store, ts, cfg["regimes"], cfg["lanes"], fm_mods, split, cfg.get("describe_questions"), seed,
+                  cfg.get("qa_files"))
     return model, data, store, ts
 
 
@@ -58,13 +62,21 @@ def run(cfg: dict) -> dict:
     model, data, store, ts = build(cfg, "train", tc["seed"] + 7919 * info.rank, need_lora=tc["stage"] != "align")
     model.to(info.device)
     model.set_trainable(projectors=True, lora=tc["stage"] != "align")
+    if tc.get("grad_ckpt"):
+        model.llm.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     params = [p for p in model.parameters() if p.requires_grad]
+    # optional separate learning rate for projectors + markers (proj_lr), e.g. a fresh projector trained jointly with LoRA
+    is_proj = lambda n: n.startswith(("proj.", "markers."))
+    groups = [{"params": [p for n, p in model.named_parameters() if p.requires_grad and not is_proj(n)]},
+              {"params": [p for n, p in model.named_parameters() if p.requires_grad and is_proj(n)],
+               "lr": tc.get("proj_lr", tc["lr"])}]
+    groups = [g for g in groups if g["params"]]
     if info.main:
         (out / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
         print(f"[sciglot] VLM stage={tc['stage']} llm={cfg['llm']['model_id']} lanes={list(model.lanes)} "
               f"trainable={sum(p.numel() for p in params)/1e6:.2f}M lora_layers={model.n_lora} world={info.world}", flush=True)
     net = torch.nn.parallel.DistributedDataParallel(model, find_unused_parameters=True) if info.world > 1 else model
-    opt = torch.optim.AdamW(params, lr=tc["lr"], weight_decay=tc["weight_decay"])
+    opt = torch.optim.AdamW(groups, lr=tc["lr"], weight_decay=tc["weight_decay"])
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / tc["warmup"])
                                               * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(1.0, s / tc["steps"])))))
     log = open(out / "metrics.jsonl", "a") if info.main else None
@@ -95,7 +107,8 @@ def run(cfg: dict) -> dict:
     res = {}
     if info.main and cfg.get("eval"):
         ev = cfg["eval"]
-        vdata = QAData(store, ts, cfg["regimes"], cfg["lanes"], data.fm_mods, "val", cfg.get("describe_questions"))
+        vdata = QAData(store, ts, cfg["regimes"], cfg["lanes"], data.fm_mods, "val", cfg.get("describe_questions"),
+                       qa_files=cfg.get("qa_files"))
         for reg in (ev["regime"] if isinstance(ev["regime"], list) else [ev["regime"]]):
             res[reg] = evaluate_vlm(model, vdata, reg, ev.get("n_rows", 300), ev.get("tasks"), ev.get("max_new_tokens", 64),
                                     save=str(out / f"eval_{reg}.jsonl"))

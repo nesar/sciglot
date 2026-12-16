@@ -1,0 +1,22 @@
+# Jet science-language model on Gemma 4 12B-it (instruction-tuned; Google, Apache 2.0). Same as vlm_gemma4_it.yaml
+# but for the 12B, whose chat template opens the model turn with an empty thinking block (thinking off).
+# GPU recipe (one Aurora node, 12 tiles): see README "VLM on one GPU node"; bf16 12B fits one 64 GB tile.
+# One stage, not align + SFT: a fresh projector and LoRA train together from step 1 (stage sft, no init_from).
+# Projector-only align does not work on 12B-it: its loss stalls near 3.6 and the projector collapses to a constant
+# prompt (the same tokens for every jet), after which SFT answers the most common class and mass for every jet
+# (docs/LM_BACKBONES.md). 2,000 steps at 2.0 s/step (gradient checkpointing; without it SFT hit a GPU page fault).
+store: runs/store
+tasks: tasks.yaml
+out: runs/vlm_joint_gemma4_12b_it
+llm: {model_id: google/gemma-4-12B-it, dtype: bfloat16}
+prompt: "<|turn>user\n{lanes}{question}<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+lanes:
+  - {name: jet, kind: fm, fm_ckpt: runs/fm/ckpt_best.pt, projector: resampler, n_queries: 16, n_layers: 2, n_heads: 4}
+lora: {r: 8, alpha: 16, dropout: 0.0}
+regimes:
+  - {name: constituents, show: constituents_only, tasks: all, weight: 0.6}
+  - {name: kinematics,   show: with_kinematics,   tasks: all, exclude: [boost], weight: 0.3}
+  - {name: full,         show: all,               tasks: [describe], weight: 0.1}
+train: {stage: sft, steps: 2000, batch: 16, lr: 2.0e-4, proj_lr: 2.0e-4, warmup: 100, save_every: 1000, log_every: 20,
+        seed: 0, grad_ckpt: true}
+eval: {regime: constituents, n_rows: 200, max_new_tokens: 40}

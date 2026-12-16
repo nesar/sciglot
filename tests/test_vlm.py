@@ -111,6 +111,63 @@ def test_gemma4_backbone(toy_store, tiny_gemma4, tmp_path):
     assert len(out) == 2 and all(isinstance(o, str) for o in out)
 
 
+def test_gemma4_unified_backbone(toy_store, tiny_gemma4_unified, tmp_path):
+    """Gemma 4 12B/31B class: the text decoder is found, no per-layer inputs, BOS first; train, reload and generate."""
+    cfg = _cfg(toy_store, tiny_gemma4_unified, tmp_path)
+    cfg["lora"] = {"r": 4, "alpha": 8, "dropout": 0.0}
+    cfg["train"] = {**cfg["train"], "stage": "sft"}
+    model, data, _, _ = T.build(cfg, need_lora=True)
+    assert model.ple is None and type(model.decoder).__name__ == "Gemma4UnifiedTextModel"
+    assert model.n_lora > 0 and all("language_model" in n for n, _ in model.llm.named_modules() if n.endswith(".lora_a"))
+    b = data.build([(0, 0, "amp"), (1, 1, "describe")], model.encode_text, model.device)
+    x, att, lab, ids = model._assemble(b, with_answer=True)
+    assert (ids[:, 0] == model.tok.bos_token_id).all()
+    assert torch.isfinite(model(b))
+    T.run(cfg)
+    m = VLM.load(tmp_path / "run" / "final")
+    out = m.generate(b, max_new_tokens=4)
+    assert len(out) == 2 and all(isinstance(o, str) for o in out)
+
+
+def test_qa_files(toy_store, tiny_lm, tmp_path):
+    """Fixed question/answer records join as a task that a regime lists; rows outside the split are ignored, and a
+    regime left without tasks is dropped. Train with them (and gradient checkpointing)."""
+    import json
+    tr, va = [int(r) for r in toy_store.ids_of("train")[:3]], int(toy_store.ids_of("val")[0])
+    path = tmp_path / "qa.jsonl"
+    with open(path, "w") as fh:
+        for r in tr + [va]:
+            fh.write(json.dumps({"row": r, "question": f"Why {r}?", "answer": f"Because {r}. Answer: yes"}) + "\n")
+    cfg = _cfg(toy_store, tiny_lm, tmp_path)
+    cfg["qa_files"] = {"why": {"path": str(path)}}
+    cfg["regimes"] = cfg["regimes"] + [{"name": "why", "show": "observation", "tasks": ["why"], "weight": 5.0}]
+    cfg["train"] = {**cfg["train"], "grad_ckpt": True}
+    model, data, store, ts = T.build(cfg)
+    items = data.sample_items(40)
+    qa_items = [it for it in items if it[2] == "why"]
+    assert qa_items and {it[0] for it in qa_items} <= set(tr)
+    row = qa_items[0][0]
+    assert data.text(row, "why") == (f"Why {row}?", f"Because {row}. Answer: yes")
+    b = data.build(qa_items[:2], model.encode_text, model.device)
+    assert b["answers"][0].startswith("Because") and torch.isfinite(model(b))
+    from sciglot.vlm.data import QAData
+    val = QAData(store, ts, cfg["regimes"], cfg["lanes"], data.fm_mods, "test", qa_files=cfg["qa_files"])
+    assert "why" not in [r["name"] for r in val.regimes]
+    T.run(cfg)
+
+
+def test_joint_sft_proj_lr(toy_store, tiny_lm, tmp_path):
+    """stage sft without init_from: a fresh projector and LoRA train together, the projector on its own learning rate."""
+    from pathlib import Path
+    from safetensors.torch import load_file
+    cfg = _cfg(toy_store, tiny_lm, tmp_path, lora=True)
+    cfg["train"] = {**cfg["train"], "stage": "sft", "proj_lr": 1e-2}
+    T.run(cfg)
+    sd = load_file(str(Path(cfg["out"]) / "final" / "trainable.safetensors"))
+    assert any(k.startswith("proj.") for k in sd)
+    assert any(float(v.abs().max()) > 0 for k, v in sd.items() if ".lora_b." in k)   # LoRA B starts at zero
+
+
 def test_prompt_lanes_placeholder(toy_store, tiny_lm, tmp_path):
     """`{lanes}` in the prompt: fixed text first, then the lanes, then the question (chat-format prompts)."""
     cfg = _cfg(toy_store, tiny_lm, tmp_path)

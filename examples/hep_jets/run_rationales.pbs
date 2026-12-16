@@ -1,0 +1,29 @@
+#!/bin/bash -l
+#PBS -N jets_rationales
+#PBS -l select=1
+#PBS -l walltime=01:00:00
+#PBS -l filesystems=home:flare
+#PBS -k doe
+#PBS -j oe
+# Teacher answers for reasoning SFT (make_rationales.py), 12 shards on the 12 tiles of one node, then the teacher's
+# own accuracy on the eval jets (all questions):
+#   qsub -A <project> -q <queue> -v TEACHER=google/gemma-4-12B-it,SCIGLOT_ENV=<env.sh> run_rationales.pbs
+# N_ROWS (default 1600) train jets x 5 question families; N_CEIL (default 60) eval jets.
+set -eo pipefail
+ulimit -c 0
+cd "${PBS_O_WORKDIR:-$(dirname "$0")}"
+[ -n "${SCIGLOT_ENV:-}" ] && source "$SCIGLOT_ENV"
+export HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1 PYTHONWARNINGS=ignore ZE_FLAT_DEVICE_HIERARCHY=FLAT TMPDIR=/tmp
+T=${TEACHER:?set TEACHER}; mkdir -p runs/logs
+for i in $(seq 0 11); do
+  ZE_AFFINITY_MASK=$i python make_rationales.py "$T" --split train --n-rows "${N_ROWS:-1600}" --shard $i/12 \
+      --out runs/rationales > runs/logs/rationales_$i.log 2>&1 &
+done
+wait
+python make_rationales.py --merge runs/rationales
+for i in $(seq 0 11); do
+  ZE_AFFINITY_MASK=$i python make_rationales.py "$T" --split test --n-rows "${N_CEIL:-60}" --shard $i/12 --families all \
+      --max-new-tokens 768 --out runs/rationales/ceiling > runs/logs/rationales_ceiling_$i.log 2>&1 &
+done
+wait
+tail -qn1 runs/logs/rationales_*.log
