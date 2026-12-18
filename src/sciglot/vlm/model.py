@@ -183,6 +183,26 @@ def text_decoder(llm: nn.Module) -> nn.Module:
     return llm
 
 
+def allow_generate_from_embeds(llm: nn.Module) -> None:
+    """Let `llm.generate(inputs_embeds=...)` through on classes whose `prepare_inputs_for_generation` forwards
+    `inputs_embeds` via **kwargs without naming it (Gemma 4 multimodal classes from transformers ~5.20 on).
+    `generate` checks the parameter names literally and raises otherwise; the wrapper only adds the name."""
+    import inspect
+
+    orig = llm.prepare_inputs_for_generation
+    sig = inspect.signature(orig)
+    ps = list(sig.parameters.values())
+    if "inputs_embeds" in sig.parameters or not any(p.kind is p.VAR_KEYWORD for p in ps):
+        return
+
+    def prepare_inputs_for_generation(*args, **kwargs):
+        return orig(*args, **kwargs)
+
+    emb = inspect.Parameter("inputs_embeds", inspect.Parameter.KEYWORD_ONLY, default=None)
+    prepare_inputs_for_generation.__signature__ = sig.replace(parameters=ps[:-1] + [emb, ps[-1]])
+    llm.prepare_inputs_for_generation = prepare_inputs_for_generation
+
+
 # ---------------------------------------------------------------- the model
 class VLM(nn.Module):
     def __init__(self, cfg: dict):
@@ -198,6 +218,7 @@ class VLM(nn.Module):
         kw = {"attn_implementation": lc["attn_implementation"]} if lc.get("attn_implementation") else {}
         self.llm = AutoModelForCausalLM.from_pretrained(lc["model_id"], dtype=dtype, local_files_only=lfo, **kw)
         self.llm.requires_grad_(False)
+        allow_generate_from_embeds(self.llm)
         # plain attributes, not submodules: these alias parts of self.llm (no duplicate state_dict entries)
         self.__dict__["decoder"] = text_decoder(self.llm)
         emb = self.llm.get_input_embeddings()
